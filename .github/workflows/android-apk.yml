@@ -62,7 +62,7 @@ jobs:
           if 'import androidx.sqlite.db.SupportSQLiteDatabase' not in s:
               imports.append('import androidx.sqlite.db.SupportSQLiteDatabase')
           if imports:
-              s = s.replace(package_line, package_line + '\\n\\n' + '\\n'.join(imports), 1)
+              s = s.replace(package_line, package_line + '\n\n' + '\n'.join(imports), 1)
               p.write_text(s)
           PY
       - name: Build debug APK
