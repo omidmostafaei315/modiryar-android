@@ -32,6 +32,20 @@ jobs:
           unzip -q modiryar.zip -d extracted
           test -f extracted/modiryar/settings.gradle.kts
           test -f extracted/modiryar/app/build.gradle.kts
+      - name: Align Java and Kotlin JVM targets
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/build.gradle.kts')
+          s = p.read_text()
+          marker = 'android {'
+          if marker not in s:
+              raise SystemExit('android block not found in app/build.gradle.kts')
+          block = '''android {\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_21\n        targetCompatibility = JavaVersion.VERSION_21\n    }'''
+          s = s.replace(marker, block, 1)
+          p.write_text(s)
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
