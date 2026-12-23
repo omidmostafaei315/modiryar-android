@@ -46,6 +46,25 @@ jobs:
           s = s.replace(marker, block, 1)
           p.write_text(s)
           PY
+      - name: Fix Room migration imports
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt')
+          s = p.read_text()
+          package_line = next((line for line in s.splitlines() if line.startswith('package ')), None)
+          if package_line is None:
+              raise SystemExit('package declaration not found in StoreDb.kt')
+          imports = []
+          if 'import androidx.room.migration.Migration' not in s:
+              imports.append('import androidx.room.migration.Migration')
+          if 'import androidx.sqlite.db.SupportSQLiteDatabase' not in s:
+              imports.append('import androidx.sqlite.db.SupportSQLiteDatabase')
+          if imports:
+              s = s.replace(package_line, package_line + '\\n\\n' + '\\n'.join(imports), 1)
+              p.write_text(s)
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
