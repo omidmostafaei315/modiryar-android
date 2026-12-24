@@ -119,6 +119,9 @@ jobs:
           s = s.replace(old_field, new_field, 1)
           p.write_text(s)
           PY
+      - name: Inspect home screen layout for search field placement
+        working-directory: extracted/modiryar
+        run: sed -n '1,280p' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
