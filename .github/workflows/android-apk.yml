@@ -127,54 +127,49 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
           s = p.read_text()
-          # Keep the existing search block intact; add a prominent quick-search panel above dashboard.
-          anchor = """                        Text("مدیریت فروشگاه • آفلاین", color = Color.LightGray, fontSize = 12.sp)
-                        Spacer(Modifier.height(18.dp))
+          lines = s.splitlines(True)
+          header_index = next((i for i, line in enumerate(lines) if 'Text("مدیریت فروشگاه • آفلاین"' in line), None)
+          if header_index is None:
+              raise SystemExit("Home screen subtitle not found")
+          indent = lines[header_index][:len(lines[header_index]) - len(lines[header_index].lstrip())]
+          # Remove the existing lower search section, from its heading through its result message.
+          pattern = re.escape(indent) + r'Text\("جست‌وجو با بارکد"[^\n]*\n.*?' + re.escape(indent) + r'if \(message\.isNotBlank\(\)\) Text\(message, color = Color\.White, modifier = Modifier\.padding\(vertical = 8\.dp\)\)\n'
+          s, count = re.subn(pattern, "", s, count=1, flags=re.S)
+          if count != 1:
+              raise SystemExit(f"Could not isolate old barcode search section (matches={count})")
+          lines = s.splitlines(True)
+          header_index = next((i for i, line in enumerate(lines) if 'Text("مدیریت فروشگاه • آفلاین"' in line), None)
+          indent = lines[header_index][:len(lines[header_index]) - len(lines[header_index].lstrip())]
+          panel = """Spacer(Modifier.height(12.dp))
+          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth()) {
+              Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Text("جست‌وجوی سریع با بارکد", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                  OutlinedTextField(value = barcode, onValueChange = { barcode = it }, modifier = Modifier.fillMaxWidth().height(64.dp), textStyle = MaterialTheme.typography.titleMedium, label = { Text("بارکد کالا را وارد کنید") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                  Button(onClick = {
+                      lifecycleScope.launch {
+                          val p = dao.byBarcode(barcode.trim())
+                          message = if (p == null) "کالایی با این بارکد ثبت نشده است." else "${p.name} | مصرف‌کننده: ${money(p.retailPrice)} | موجودی: ${p.stock}"
+                      }
+                  }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink), modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                      Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("نمایش قیمت و موجودی", fontSize = 16.sp)
+                  }
+                  OutlinedButton(onClick = {
+                      if (cameraGranted) showScannerState = true
+                      else { pendingScannerOpen = true; cameraPermission.launch(Manifest.permission.CAMERA) }
+                  }, modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
+                      Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("اسکن بارکد با دوربین")
+                  }
+                  if (message.isNotBlank()) Text(message, color = Color.White, modifier = Modifier.padding(vertical = 4.dp))
+              }
+          }
           """
-          panel = """                        Text("مدیریت فروشگاه • آفلاین", color = Color.LightGray, fontSize = 12.sp)
-                        Spacer(Modifier.height(12.dp))
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("جست‌وجوی سریع با بارکد", color = Gold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                OutlinedTextField(
-                                    value = barcode,
-                                    onValueChange = { barcode = it },
-                                    modifier = Modifier.fillMaxWidth().height(64.dp),
-                                    textStyle = MaterialTheme.typography.titleMedium,
-                                    label = { Text("بارکد کالا را وارد کنید") },
-                                    singleLine = true,
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                )
-                                Button(onClick = {
-                                    lifecycleScope.launch {
-                                        val p = dao.byBarcode(barcode.trim())
-                                        message = if (p == null) "کالایی با این بارکد ثبت نشده است." else "${p.name} | مصرف‌کننده: ${money(p.retailPrice)} | موجودی: ${p.stock}"
-                                    }
-                                }, colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink), modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                                    Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("نمایش قیمت و موجودی", fontSize = 16.sp)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        if (cameraGranted) showScannerState = true
-                                        else { pendingScannerOpen = true; cameraPermission.launch(Manifest.permission.CAMERA) }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
-                                ) {
-                                    Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(8.dp)); Text("اسکن بارکد با دوربین")
-                                }
-                                if (message.isNotBlank()) Text(message, color = Color.White, modifier = Modifier.padding(vertical = 4.dp))
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-          """
-          if s.count(anchor) != 1:
-              raise SystemExit(f'Home header anchor count: {s.count(anchor)}')
-          s = s.replace(anchor, panel, 1)
-          p.write_text(s)
-          print('Barcode search moved above dashboard cards and enlarged.')
+          panel = "".join(indent + line if line.strip() else line for line in panel.splitlines(True))
+          lines.insert(header_index + 1, panel)
+          p.write_text("".join(lines))
+          print("Barcode search moved above dashboard cards and enlarged.")
           PY
       - name: Build debug APK
         working-directory: extracted/modiryar
