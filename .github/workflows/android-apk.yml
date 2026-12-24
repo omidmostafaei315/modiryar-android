@@ -78,6 +78,7 @@ jobs:
           old_call = 'if (showSale) SaleDialog(onDismiss = { showSale = false }, onConfirm = { code, qty ->'
           new_call = '''if (showSale) SaleDialog(
                       scannedBarcode = barcode,
+                      lookupProduct = { code -> dao.byBarcode(code.trim()) },
                       onScan = {
                           barcode = ""
                           if (cameraGranted) showScannerState = true
@@ -89,9 +90,13 @@ jobs:
               raise SystemExit('SaleDialog call anchor not found')
           s = s.replace(old_call, new_call, 1)
           old_sig = '@Composable private fun SaleDialog(onDismiss: () -> Unit, onConfirm: (String, Int) -> Unit) {\n    var barcode by remember { mutableStateOf("") }'
-          new_sig = '''@Composable private fun SaleDialog(scannedBarcode: String, onScan: () -> Unit, onDismiss: () -> Unit, onConfirm: (String, Int) -> Unit) {
+          new_sig = '''@Composable private fun SaleDialog(scannedBarcode: String, lookupProduct: suspend (String) -> Product?, onScan: () -> Unit, onDismiss: () -> Unit, onConfirm: (String, Int) -> Unit) {
               var barcode by remember { mutableStateOf("") }
-              LaunchedEffect(scannedBarcode) { if (scannedBarcode.isNotBlank()) barcode = scannedBarcode }'''
+              var foundProduct by remember { mutableStateOf<Product?>(null) }
+              LaunchedEffect(scannedBarcode) { if (scannedBarcode.isNotBlank()) barcode = scannedBarcode }
+              LaunchedEffect(barcode) {
+                  foundProduct = if (barcode.isBlank()) null else lookupProduct(barcode.trim())
+              }'''
           if old_sig not in s:
               raise SystemExit('SaleDialog signature anchor not found')
           s = s.replace(old_sig, new_sig, 1)
@@ -99,6 +104,15 @@ jobs:
           new_field = '''            OutlinedTextField(barcode, { barcode = it }, modifier = Modifier.fillMaxWidth(), label = { Text("بارکد کالا") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                       OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
                           Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("اسکن بارکد با دوربین")
+                      }
+                      if (barcode.isNotBlank()) {
+                          if (foundProduct != null) {
+                              Text("کالا: ${foundProduct!!.name}", color = Color.White)
+                              Text("قیمت مصرف‌کننده: ${money(foundProduct!!.retailPrice)}", color = Gold, fontWeight = FontWeight.Bold)
+                              Text("موجودی: ${foundProduct!!.stock}", color = Color.LightGray)
+                          } else {
+                              Text("کالایی با این بارکد پیدا نشد.", color = Color.Red)
+                          }
                       }'''
           if old_field not in s:
               raise SystemExit('SaleDialog barcode field anchor not found')
