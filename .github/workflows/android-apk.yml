@@ -231,8 +231,8 @@ jobs:
                                 OutlinedTextField(
                                     value = reportDateText,
                                     onValueChange = { reportDateText = it },
-                                    label = { Text("تاریخ (سال/ماه/روز)") },
-                                    placeholder = { Text("1405/10/03") },
+                                    label = { Text("تاریخ میلادی (سال/ماه/روز)") },
+                                    placeholder = { Text("2026/12/24") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                                 )
