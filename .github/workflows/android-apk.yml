@@ -310,78 +310,63 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
-          s = p.read_text()
-          def once(old, new, label):
-              global s
-              if old not in s: raise SystemExit('Missing anchor: ' + label)
-              s = s.replace(old, new, 1)
+          import re
+          p=Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s=p.read_text()
+          if 'private data class SaleCartLine(' not in s:
+              marker='private val Ink = Color(0xFF171717)'
+              if marker not in s: raise SystemExit('Ink marker missing')
+              s=s.replace(marker,marker+'\\n\\nprivate data class SaleCartLine(val product: Product, val quantity: Int)',1)
+          state='var barcode by remember { mutableStateOf("") }'
+          if state not in s: raise SystemExit('barcode state missing')
+          if 'saleScannedBarcode' not in s:
+              s=s.replace(state,state+'\\n            var saleScannedBarcode by remember { mutableStateOf("") }',1)
 
-          # Cart model
-          once('private val Ink = Color(0xFF171717)\n',
-               'private val Ink = Color(0xFF171717)\n\nprivate data class SaleCartLine(val product: Product, val quantity: Int)\n',
-               'cart model')
+          # Scanner invocation: add continuous mode.
+          pos=s.find('BarcodeScannerDialog(')
+          if pos<0: raise SystemExit('scanner call missing')
+          cb=s.find('onBarcodeDetected = { scanned ->',pos)
+          if cb<0: raise SystemExit('scanner callback missing')
+          if 'continuous = showSale' not in s[pos:cb]:
+              s=s[:cb]+'continuous = showSale,\\n                        '+s[cb:]
 
-          # A scanned barcode is delivered to the sale dialog while the camera remains open.
-          once('''                        onBarcodeDetected = { scanned ->''', '''                        continuous = showSale,
-                        onBarcodeDetected = { scanned ->''', 'continuous scanner mode')
+          # Route scans to the cart when the sales dialog is open.
+          pat=r'onBarcodeDetected = \\{ scanned ->\\s*barcode = scanned\\s*if \\(showAdd\\) newProductBarcode = scanned\\s*showScannerState = false\\s*lifecycleScope\\.launch \\{\\s*val p = dao\\.byBarcode\\(scanned\\)\\s*message = if \\(p == null\\).*?\\n\\s*}\\s*}'
+          repl='''onBarcodeDetected = { scanned ->
+                                  if (showSale) saleScannedBarcode = scanned
+                                  else {
+                                      barcode = scanned
+                                      if (showAdd) newProductBarcode = scanned
+                                      showScannerState = false
+                                      lifecycleScope.launch {
+                                          val p = dao.byBarcode(scanned)
+                                          message = if (p == null) "بارکد $scanned ثبت نشده است؛ می‌توانید کالا را اضافه کنید."
+                                          else "کالا: " + p.name + " | مصرف‌کننده: " + money(p.retailPrice) + " | موجودی: " + p.stock
+                                      }
+                                  }
+                              }'''
+          s,n=re.subn(pat,lambda _:repl,s,count=1,flags=re.S)
+          if n!=1: raise SystemExit('scanner callback body mismatch')
 
-          once('            var barcode by remember { mutableStateOf("") }',
-               '            var barcode by remember { mutableStateOf("") }\n            var saleScannedBarcode by remember { mutableStateOf("") }',
-               'sale scanner state')
+          # Scanner signature and debounce reset.
+          sig='    onBarcodeDetected: (String) -> Unit\\n) {'
+          if sig not in s: raise SystemExit('scanner function signature mismatch')
+          s=s.replace(sig,'    onBarcodeDetected: (String) -> Unit,\\n    continuous: Boolean = false\\n) {',1)
+          det='''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
+                                          onBarcodeDetected(value)
+                                      }'''
+          if det not in s: raise SystemExit('scanner detector mismatch')
+          s=s.replace(det,'''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
+                                          onBarcodeDetected(value)
+                                          if (continuous) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ delivered.set(false) }, 1000)
+                                      }''',1)
 
-          old_scanner = '''                        onBarcodeDetected = { scanned ->
-                            barcode = scanned
-                            if (showAdd) newProductBarcode = scanned
-                            showScannerState = false
-                            lifecycleScope.launch {
-                                val p = dao.byBarcode(scanned)
-                                message = if (p == null) "بارکد $scanned ثبت نشده است؛ می‌توانید کالا را اضافه کنید."
-                                else "${p.name} | مصرف‌کننده: ${money(p.retailPrice)} | موجودی: ${p.stock}"
-                            }
-                        }'''
-          new_scanner = '''                        onBarcodeDetected = { scanned ->
-                            if (showSale) {
-                                saleScannedBarcode = scanned
-                            } else {
-                                barcode = scanned
-                                if (showAdd) newProductBarcode = scanned
-                                showScannerState = false
-                                lifecycleScope.launch {
-                                    val p = dao.byBarcode(scanned)
-                                    message = if (p == null) "بارکد $scanned ثبت نشده است؛ می‌توانید کالا را اضافه کنید."
-                                    else "${p.name} | مصرف‌کننده: ${money(p.retailPrice)} | موجودی: ${p.stock}"
-                                }
-                            }
-                        }'''
-          once(old_scanner, new_scanner, 'scanner callback')
-
-          # Continuous camera mode; reset the one-shot detector after a short debounce.
-          once('''private fun BarcodeScannerDialog(
-              lifecycleOwner: LifecycleOwner,
-              onDismiss: () -> Unit,
-              onBarcodeDetected: (String) -> Unit
-          )''',
-          '''private fun BarcodeScannerDialog(
-              lifecycleOwner: LifecycleOwner,
-              onDismiss: () -> Unit,
-              onBarcodeDetected: (String) -> Unit,
-              continuous: Boolean = false
-          )''', 'scanner signature')
-          once('''                                if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
-                                    onBarcodeDetected(value)
-                                }''',
-          '''                                if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
-                                    onBarcodeDetected(value)
-                                    if (continuous) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ delivered.set(false) }, 1100)
-                                }''', 'scanner debounce')
-
-          # Replace single-item sale dialog with a multi-item cart.
-          start = s.find('@Composable private fun SaleDialog(')
-          if start < 0: raise SystemExit('SaleDialog start not found')
-          end = s.find('\nprivate fun money(', start)
-          if end < 0: raise SystemExit('SaleDialog end not found')
-          new_dialog = '''@Composable private fun SaleDialog(
+          # Replace SaleDialog body with cart UI.
+          x=s.find('@Composable private fun SaleDialog(')
+          z=s.find('\\nprivate fun money(',x)
+          if x<0 or z<0: raise SystemExit('SaleDialog boundaries missing')
+          dlg=r"""
+          @Composable private fun SaleDialog(
               scannedBarcode: String,
               lookupProduct: suspend (String) -> Product?,
               onScan: () -> Unit,
@@ -389,197 +374,104 @@ jobs:
               onDismiss: () -> Unit,
               onConfirm: (List<SaleCartLine>) -> Unit
           ) {
-              val cart = remember { mutableStateListOf<SaleCartLine>() }
+              val cart = remember { androidx.compose.runtime.mutableStateListOf<SaleCartLine>() }
+              val scope = androidx.compose.runtime.rememberCoroutineScope()
               var barcode by remember { mutableStateOf("") }
               var info by remember { mutableStateOf("") }
-
-              suspend fun addBarcode(code: String) {
-                  val product = lookupProduct(code.trim())
-                  if (product == null) {
-                      info = "کالایی با این بارکد پیدا نشد: $code"
-                  } else {
-                      val index = cart.indexOfFirst { it.product.id == product.id }
-                      if (index >= 0) {
-                          val current = cart[index]
-                          if (current.quantity < product.stock) cart[index] = current.copy(quantity = current.quantity + 1)
-                          else info = "موجودی کافی نیست: ${product.name}"
-                      } else if (product.stock > 0) {
-                          cart.add(SaleCartLine(product, 1))
-                      } else {
-                          info = "موجودی این کالا تمام شده است: ${product.name}"
-                      }
-                      if (info.isBlank()) info = "اضافه شد: ${product.name}"
-                  }
+              suspend fun addCode(code: String) {
+                  val p = lookupProduct(code.trim())
+                  if (p == null) { info = "کالایی با این بارکد پیدا نشد: " + code; return }
+                  val i = cart.indexOfFirst { it.product.id == p.id }
+                  if (i >= 0) {
+                      val old = cart[i]
+                      if (old.quantity < p.stock) { cart[i] = old.copy(quantity=old.quantity+1); info="تعداد کالا افزایش یافت." }
+                      else info="موجودی کافی نیست: " + p.name
+                  } else if (p.stock > 0) { cart.add(SaleCartLine(p,1)); info="اضافه شد: " + p.name }
+                  else info="موجودی کالا تمام شده است: " + p.name
               }
-
               LaunchedEffect(scannedBarcode) {
-                  if (scannedBarcode.isNotBlank()) {
-                      addBarcode(scannedBarcode)
-                      barcode = ""
-                      onBarcodeConsumed()
-                  }
+                  if (scannedBarcode.isNotBlank()) { addCode(scannedBarcode); onBarcodeConsumed() }
               }
-
-              val total = cart.sumOf { it.product.retailPrice * it.quantity }
-              val profit = cart.sumOf { (it.product.retailPrice - it.product.purchasePrice) * it.quantity }
-
+              val total=cart.sumOf { it.product.retailPrice*it.quantity }
+              val profit=cart.sumOf { (it.product.retailPrice-it.product.purchasePrice)*it.quantity }
               AlertDialog(
-                  onDismissRequest = onDismiss,
-                  title = { Text("سبد فروش چندکالایی") },
-                  text = {
-                      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                          OutlinedTextField(
-                              value = barcode,
-                              onValueChange = { barcode = it },
-                              modifier = Modifier.fillMaxWidth(),
-                              label = { Text("بارکد کالا") },
-                              singleLine = true,
-                              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                          )
-                          Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                              OutlinedButton(onClick = { onScan() }, modifier = Modifier.weight(1f)) {
-                                  Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(4.dp)); Text("اسکن پیوسته")
-                              }
-                              Button(onClick = { if (barcode.isNotBlank()) { val code = barcode.trim(); barcode = ""; info = ""; /* handled below */; } }, enabled = false) { Text("افزودن") }
+                  onDismissRequest=onDismiss,
+                  title={ Text("سبد فروش چندکالایی") },
+                  text={
+                      Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                          OutlinedTextField(value=barcode,onValueChange={barcode=it},modifier=Modifier.fillMaxWidth(),label={Text("بارکد کالا")},singleLine=true)
+                          OutlinedButton(onClick={
+                              val code=barcode.trim()
+                              if(code.isNotBlank()){barcode="";scope.launch{addCode(code)}}
+                          },enabled=barcode.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن بارکد واردشده")}
+                          Button(onClick=onScan,modifier=Modifier.fillMaxWidth()){
+                              Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(5.dp)); Text("اسکن پیوسته با دوربین")
                           }
-                          Button(
-                              onClick = {
-                                  val code = barcode.trim()
-                                  if (code.isNotBlank()) {
-                                      barcode = ""
-                                      info = "در حال افزودن کالا..."
-                                  }
-                              },
-                              enabled = false,
-                              modifier = Modifier.fillMaxWidth()
-                          ) { Text("افزودن بارکد واردشده") }
-                          if (info.isNotBlank()) Text(info, color = Gold, fontSize = 12.sp)
-                          Text("کالاهای سبد: ${cart.size}", color = Color.White, fontWeight = FontWeight.Bold)
-                          if (cart.isEmpty()) {
-                              Text("هنوز کالایی به سبد اضافه نشده است.", color = Color.LightGray)
-                          } else {
-                              Column(Modifier.heightIn(max = 230.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                  cart.toList().forEachIndexed { index, line ->
-                                      Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {
-                                          Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                                              Text(line.product.name, color = Color.White, fontWeight = FontWeight.Bold)
-                                              Text("${money(line.product.retailPrice)} × ${line.quantity} = ${money(line.product.retailPrice * line.quantity)}", color = Gold, fontSize = 12.sp)
-                                              Row(verticalAlignment = Alignment.CenterVertically) {
-                                                  TextButton(onClick = { if (line.quantity > 1) cart[index] = line.copy(quantity = line.quantity - 1) else cart.removeAt(index) }) { Text("−", color = Gold) }
-                                                  Text(line.quantity.toString(), color = Color.White)
-                                                  TextButton(onClick = { if (line.quantity < line.product.stock) cart[index] = line.copy(quantity = line.quantity + 1) else info = "موجودی کافی نیست" }) { Text("+", color = Gold) }
-                                                  Spacer(Modifier.weight(1f))
-                                                  TextButton(onClick = { cart.removeAt(index) }) { Text("حذف", color = Color.Red) }
-                                              }
+                          if(info.isNotBlank()) Text(info,color=Gold,fontSize=12.sp)
+                          Text("تعداد کالاها: " + cart.size,color=Color.White,fontWeight=FontWeight.Bold)
+                          if(cart.isEmpty()) Text("هنوز کالایی اضافه نشده است.",color=Color.LightGray)
+                          else Column(Modifier.heightIn(max=210.dp).verticalScroll(rememberScrollState())) {
+                              cart.toList().forEachIndexed { i,line ->
+                                  Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF292929))) {
+                                      Column(Modifier.fillMaxWidth().padding(6.dp)) {
+                                          Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
+                                          Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
+                                          Row(verticalAlignment=Alignment.CenterVertically) {
+                                              TextButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}){Text("−")}
+                                              Text(line.quantity.toString(),color=Color.White)
+                                              TextButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}){Text("+")}
+                                              Spacer(Modifier.weight(1f))
+                                              TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
                                           }
                                       }
                                   }
                               }
                           }
                           Divider()
-                          Text("جمع کل: ${money(total)}", color = Gold, fontWeight = FontWeight.Bold)
-                          Text("سود ناخالص: ${money(profit)}", color = Color.White, fontSize = 13.sp)
-                          Text("پس از هر اسکن دوربین باز می‌ماند؛ برای پایان اسکن دکمه بستن دوربین را بزنید.", color = Color.LightGray, fontSize = 11.sp)
+                          Text("جمع کل: "+money(total),color=Gold,fontWeight=FontWeight.Bold)
+                          Text("سود ناخالص: "+money(profit),color=Color.White)
+                          Text("پس از هر اسکن دوربین باز می‌ماند؛ برای پایان، پنجره دوربین را ببندید.",color=Color.LightGray,fontSize=10.sp)
                       }
                   },
-                  confirmButton = {
-                      TextButton(onClick = { if (cart.isNotEmpty()) onConfirm(cart.toList()) }, enabled = cart.isNotEmpty()) { Text("ثبت نهایی فروش", color = Gold) }
-                  },
-                  dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+                  confirmButton={TextButton(onClick={if(cart.isNotEmpty())onConfirm(cart.toList())},enabled=cart.isNotEmpty()){Text("ثبت نهایی فروش",color=Gold)}},
+                  dismissButton={TextButton(onClick=onDismiss){Text("انصراف")}}
               )
           }
-          '''
-          # Make manual barcode addition asynchronous with a remembered coroutine scope.
-          new_dialog = new_dialog.replace('''              val cart = remember { mutableStateListOf<SaleCartLine>() }
-              var barcode''', '''              val cart = remember { mutableStateListOf<SaleCartLine>() }
-              val scope = rememberCoroutineScope()
-              var barcode''')
-          new_dialog = new_dialog.replace('''                              Button(onClick = { if (barcode.isNotBlank()) { val code = barcode.trim(); barcode = ""; info = ""; /* handled below */; } }, enabled = false) { Text("افزودن") }''', '')
-          new_dialog = new_dialog.replace('''                          Button(
-                              onClick = {
-                                  val code = barcode.trim()
-                                  if (code.isNotBlank()) {
-                                      barcode = ""
-                                      info = "در حال افزودن کالا..."
-                                  }
-                              },
-                              enabled = false,
-                              modifier = Modifier.fillMaxWidth()
-                          ) { Text("افزودن بارکد واردشده") }''', '''                          OutlinedButton(
-                              onClick = {
-                                  val code = barcode.trim()
-                                  if (code.isNotBlank()) {
-                                      barcode = ""
-                                      info = ""
-                                      scope.launch { addBarcode(code) }
-                                  }
-                              },
-                              enabled = barcode.isNotBlank(),
-                              modifier = Modifier.fillMaxWidth()
-                          ) { Text("افزودن کالا به سبد") }''')
-          s = s[:start] + new_dialog + s[end:]
+          """
+          s=s[:x]+dlg.strip()+s[z:]
 
-          # Wire cart commit: all lines are checked and saved in one database transaction.
-          old_call = '''                if (showSale) SaleDialog(
-            scannedBarcode = barcode,
-            lookupProduct = { code -> dao.byBarcode(code.trim()) },'''
-          new_call = '''                if (showSale) SaleDialog(
-            scannedBarcode = saleScannedBarcode,
-            lookupProduct = { code -> dao.byBarcode(code.trim()) },'''
-          once(old_call, new_call, 'sale dialog barcode binding')
-          once('''            onScan = {
-                barcode = ""
-                if (cameraGranted) showScannerState = true
-                else { pendingScannerOpen = true; cameraPermission.launch(Manifest.permission.CAMERA) }
-            },
-            onDismiss = { showSale = false },
-            onConfirm = { code, qty ->
-                    lifecycleScope.launch {
-                        message = try {
-                            db.withTransaction {
-                                val product = dao.byBarcode(code.trim())
-                                if (product == null) "کالایی با این بارکد پیدا نشد."
-                                else if (qty <= 0) "تعداد باید بیشتر از صفر باشد."
-                                else if (dao.sell(product.id, qty) == 0) "موجودی کافی نیست. موجودی فعلی: ${product.stock}"
-                                else {
-                                    val total = product.retailPrice * qty
-                                    db.sales().insert(Sale(productId = product.id, barcode = product.barcode, productName = product.name, quantity = qty, unitPrice = product.retailPrice, unitCost = product.purchasePrice, total = total, profit = (product.retailPrice - product.purchasePrice) * qty))
-                                    "فروش ثبت شد: ${product.name}، تعداد $qty، مبلغ ${money(total)}"
-                                }
-                            }
-                        } catch (_: Exception) { "ثبت فروش انجام نشد؛ دوباره تلاش کنید." }
-                        showSale = false
-                    }
-                })''',
-          '''            onScan = {
-                if (cameraGranted) showScannerState = true
-                else { pendingScannerOpen = true; cameraPermission.launch(Manifest.permission.CAMERA) }
-            },
-            onBarcodeConsumed = { saleScannedBarcode = "" },
-            onDismiss = { showSale = false; showScannerState = false; saleScannedBarcode = "" },
-            onConfirm = { lines ->
-                    lifecycleScope.launch {
-                        message = try {
-                            db.withTransaction {
-                                for (line in lines) {
-                                    val product = dao.byBarcode(line.product.barcode)
-                                        ?: throw IllegalStateException("کالا پیدا نشد")
-                                    if (line.quantity <= 0 || dao.sell(product.id, line.quantity) == 0)
-                                        throw IllegalStateException("موجودی کافی نیست: ${product.name}")
-                                    val total = product.retailPrice * line.quantity
-                                    db.sales().insert(Sale(productId = product.id, barcode = product.barcode, productName = product.name, quantity = line.quantity, unitPrice = product.retailPrice, unitCost = product.purchasePrice, total = total, profit = (product.retailPrice - product.purchasePrice) * line.quantity))
-                                }
-                            }
-                            "فروش ${lines.size} قلم با موفقیت ثبت شد؛ جمع کل: ${money(lines.sumOf { it.product.retailPrice * it.quantity })}"
-                        } catch (e: Exception) { e.message ?: "ثبت فروش انجام نشد؛ دوباره تلاش کنید." }
-                        showSale = false
-                        showScannerState = false
-                        saleScannedBarcode = ""
-                    }
-                })''', 'multi-line sale transaction')
-
+          # Wire sale dialog and atomically save all items.
+          c=s.find('if (showSale) SaleDialog(')
+          if c<0: raise SystemExit('sale dialog call missing')
+          e=s.find('\\n                })',c)
+          if e<0: raise SystemExit('sale dialog call end missing')
+          call=s[c:e+len('\\n                })')]
+          call=call.replace('scannedBarcode = barcode,','scannedBarcode = saleScannedBarcode,',1)
+          call=call.replace('onDismiss = { showSale = false },','onBarcodeConsumed = { saleScannedBarcode = "" },\\n            onDismiss = { showSale = false; showScannerState = false; saleScannedBarcode = "" },',1)
+          q=call.find('onConfirm = { code, qty ->')
+          if q<0: raise SystemExit('single product sale callback missing')
+          confirm='''onConfirm = { lines ->
+                      lifecycleScope.launch {
+                          message = try {
+                              db.withTransaction {
+                                  for (line in lines) {
+                                      val p = dao.byBarcode(line.product.barcode) ?: throw IllegalStateException("کالا پیدا نشد")
+                                      if (line.quantity <= 0 || dao.sell(p.id,line.quantity)==0) throw IllegalStateException("موجودی کافی نیست: " + p.name)
+                                      val amount=p.retailPrice*line.quantity
+                                      db.sales().insert(Sale(productId=p.id,barcode=p.barcode,productName=p.name,quantity=line.quantity,unitPrice=p.retailPrice,unitCost=p.purchasePrice,total=amount,profit=(p.retailPrice-p.purchasePrice)*line.quantity))
+                                  }
+                              }
+                              "فروش " + lines.size + " قلم ثبت شد؛ جمع کل: " + money(lines.sumOf { it.product.retailPrice*it.quantity })
+                          } catch(e:Exception) { e.message ?: "ثبت فروش انجام نشد." }
+                          showSale=false
+                          showScannerState=false
+                          saleScannedBarcode=""
+                      }
+                  })'''
+          call=call[:q]+confirm
+          s=s[:c]+call+s[e+len('\\n                })'):]
           p.write_text(s)
-          print('Multi-item sale cart and continuous barcode scanning patched.')
+          print('Cart patch applied successfully.')
           PY
       - name: Build debug APK
         working-directory: extracted/modiryar
