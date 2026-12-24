@@ -171,6 +171,13 @@ jobs:
           p.write_text("".join(lines))
           print("Barcode search moved above dashboard cards and enlarged.")
           PY
+      - name: Inspect sales and product data model for daily report
+        working-directory: extracted/modiryar
+        run: |
+          echo '--- Kotlin source files ---'
+          find app/src/main/java -type f -name '*.kt' -print
+          echo '--- Sales and product model declarations ---'
+          grep -R -n -E 'data class Product|data class Sale|@Entity|retailPrice|purchasePrice|salePrice|createdAt|timestamp|sales|SaleDao|ProductDao' app/src/main/java --include='*.kt' || true
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
