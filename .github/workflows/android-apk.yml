@@ -296,6 +296,15 @@ jobs:
           p.write_text(s)
           print('Dashboard is scrollable and cards/buttons are compact.')
           PY
+      - name: Diagnose actual scanner and sales source anchors
+        working-directory: extracted/modiryar
+        run: |
+          echo '--- scanner references ---'
+          grep -n -E 'onBarcodeDetected|BarcodeScannerDialog|showScannerState|SaleDialog|onConfirm =|onScan =' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt || true
+          echo '--- scanner implementation ---'
+          sed -n '330,520p' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
+          echo '--- sales dialog implementation ---'
+          grep -n -A100 -B15 'SaleDialog' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
       - name: Add multi-item continuous-scan sales cart
         working-directory: extracted/modiryar
         run: |
