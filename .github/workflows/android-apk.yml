@@ -352,7 +352,7 @@ jobs:
           sig='    onBarcodeDetected: (String) -> Unit\n) {'
           if sig not in s: raise SystemExit('scanner function signature mismatch')
           s=s.replace(sig,'    onBarcodeDetected: (String) -> Unit,\n    continuous: Boolean = false\n) {',1)
-          pat=r'if \\(!value\\.isNullOrBlank\\(\\) && delivered\\.compareAndSet\\(false, true\\)\\) \\{\\s*onBarcodeDetected\\(value\\)\\s*\\}'
+          pat=r'if \(!value\.isNullOrBlank\(\) && delivered\.compareAndSet\(false, true\)\) \{\s*onBarcodeDetected\(value\)\s*\}'
           repl='''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
                                           onBarcodeDetected(value)
                                           if (continuous) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ delivered.set(false) }, 1000)
