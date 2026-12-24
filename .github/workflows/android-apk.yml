@@ -178,6 +178,18 @@ jobs:
           find app/src/main/java -type f -name '*.kt' -print
           echo '--- Sales and product model declarations ---'
           grep -R -n -E 'data class Product|data class Sale|@Entity|retailPrice|purchasePrice|salePrice|createdAt|timestamp|sales|SaleDao|ProductDao' app/src/main/java --include='*.kt' || true
+      - name: Package source inspection files
+        working-directory: extracted/modiryar
+        run: |
+          mkdir -p ../source-inspection
+          cp -R app/src/main/java ../source-inspection/java
+          cp app/build.gradle.kts ../source-inspection/app-build.gradle.kts
+      - name: Upload source inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: modiryar-source-inspection
+          path: extracted/source-inspection/
+          if-no-files-found: error
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
