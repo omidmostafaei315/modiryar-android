@@ -352,14 +352,13 @@ jobs:
           sig='    onBarcodeDetected: (String) -> Unit\n) {'
           if sig not in s: raise SystemExit('scanner function signature mismatch')
           s=s.replace(sig,'    onBarcodeDetected: (String) -> Unit,\n    continuous: Boolean = false\n) {',1)
-          det='''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
-                                          onBarcodeDetected(value)
-                                      }'''
-          if det not in s: raise SystemExit('scanner detector mismatch')
-          s=s.replace(det,'''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
+          pat=r'if \\(!value\\.isNullOrBlank\\(\\) && delivered\\.compareAndSet\\(false, true\\)\\) \\{\\s*onBarcodeDetected\\(value\\)\\s*\\}'
+          repl='''if (!value.isNullOrBlank() && delivered.compareAndSet(false, true)) {
                                           onBarcodeDetected(value)
                                           if (continuous) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ delivered.set(false) }, 1000)
-                                      }''',1)
+                                      }'''
+          s,n=re.subn(pat,lambda _:repl,s,count=1)
+          if n != 1: raise SystemExit('scanner detector pattern mismatch')
 
           # Replace SaleDialog body with cart UI.
           x=s.find('@Composable private fun SaleDialog(')
