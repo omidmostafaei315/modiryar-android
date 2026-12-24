@@ -314,6 +314,9 @@ jobs:
                'cart model')
 
           # A scanned barcode is delivered to the sale dialog while the camera remains open.
+          once('''                        onBarcodeDetected = { scanned ->''', '''                        continuous = showSale,
+                        onBarcodeDetected = { scanned ->''', 'continuous scanner mode')
+
           once('            var barcode by remember { mutableStateOf("") }',
                '            var barcode by remember { mutableStateOf("") }\n            var saleScannedBarcode by remember { mutableStateOf("") }',
                'sale scanner state')
