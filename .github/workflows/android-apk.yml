@@ -190,6 +190,82 @@ jobs:
           name: modiryar-source-inspection
           path: extracted/source-inspection/
           if-no-files-found: error
+      - name: Add daily sales report and transaction count
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          def replace_once(old, new, label):
+              global s
+              if old not in s:
+                  raise SystemExit(f'Anchor not found: {label}')
+              s = s.replace(old, new, 1)
+          replace_once(
+              '            var showHistory by remember { mutableStateOf(false) }',
+              '            var showHistory by remember { mutableStateOf(false) }\n            var showDailyReport by remember { mutableStateOf(false) }\n            var reportDateText by remember { mutableStateOf(SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())) }',
+              'report dialog state')
+          replace_once(
+              '                        Button(onClick = { showSale = true }',
+              '''                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            StatCard("تعداد ثبت فروش امروز", allSales.count { it.soldAt >= todayStart && it.soldAt < todayEnd }.toString(), Icons.Default.History, Modifier.weight(1f))
+                            Spacer(Modifier.weight(1f))
+                        }
+                        Button(onClick = { showSale = true }''',
+              'today transaction count')
+          replace_once(
+              '                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {',
+              '''                        OutlinedButton(onClick = { showDailyReport = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
+                            Icon(Icons.Default.History, null); Spacer(Modifier.width(8.dp)); Text("گزارش فروش روزهای گذشته")
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {''',
+              'daily report button')
+          report_dialog = '''
+                if (showDailyReport) {
+                    AlertDialog(
+                        onDismissRequest = { showDailyReport = false },
+                        title = { Text("گزارش فروش روزانه") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = reportDateText,
+                                    onValueChange = { reportDateText = it },
+                                    label = { Text("تاریخ (سال/ماه/روز)") },
+                                    placeholder = { Text("1405/10/03") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                val selectedDate = remember(reportDateText) {
+                                    runCatching { SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).apply { isLenient = false }.parse(reportDateText) }.getOrNull()
+                                }
+                                val dayStart = selectedDate?.let {
+                                    Calendar.getInstance().apply {
+                                        time = it
+                                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                                    }.timeInMillis
+                                }
+                                val dayEnd = dayStart?.let {
+                                    Calendar.getInstance().apply { timeInMillis = it; add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+                                }
+                                if (dayStart == null || dayEnd == null) {
+                                    Text("تاریخ واردشده معتبر نیست.", color = Color.Red)
+                                } else {
+                                    val daySales = allSales.filter { it.soldAt >= dayStart && it.soldAt < dayEnd }
+                                    Text("فروش روز: ${money(daySales.sumOf { it.total })}", color = Color.White)
+                                    Text("سود ناخالص روز: ${money(daySales.sumOf { it.profit })}", color = Gold, fontWeight = FontWeight.Bold)
+                                    Text("تعداد ثبت فروش: ${daySales.size}", color = Color.White)
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { showDailyReport = false }) { Text("بستن", color = Gold) } }
+                    )
+                }
+          '''
+          replace_once('                if (showScanner) {', report_dialog + '\n                if (showScanner) {', 'daily report dialog insertion')
+          p.write_text(s)
+          print('Daily report and transaction count added.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
