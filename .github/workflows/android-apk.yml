@@ -67,7 +67,7 @@ jobs:
           PY
       - name: Inspect app source for requested UI changes
         working-directory: extracted/modiryar
-        run: sed -n '1,280p' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
+        run: sed -n '280,560p' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
