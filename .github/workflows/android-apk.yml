@@ -276,13 +276,13 @@ jobs:
           s = p.read_text()
           # Add scrolling to the dashboard so no controls are clipped on shorter screens.
           if 'import androidx.compose.foundation.verticalScroll' not in s:
-              s = s.replace('import androidx.compose.foundation.layout.*', 'import androidx.compose.foundation.layout.*\\nimport androidx.compose.foundation.rememberScrollState\\nimport androidx.compose.foundation.verticalScroll', 1)
+              s = s.replace('import androidx.compose.foundation.layout.*', 'import androidx.compose.foundation.layout.*\nimport androidx.compose.foundation.rememberScrollState\nimport androidx.compose.foundation.verticalScroll', 1)
           old = 'Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {'
           new = 'Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {'
           if old not in s: raise SystemExit('dashboard root column anchor missing')
           s = s.replace(old, new, 1)
           # A scrolling parent cannot contain a vertically scrolling LazyColumn; render product rows in the parent scroll.
-          s, n = re.subn(r'LazyColumn\\(verticalArrangement = Arrangement\\.spacedBy\\(8\\.dp\\)\\) \\{\\s*items\\(products\\) \\{ p ->', 'Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { products.forEach { p ->', s, count=1)
+          s, n = re.subn(r'LazyColumn\(verticalArrangement = Arrangement\.spacedBy\(8\.dp\)\)\s*\{\s*items\(products\) \{ p ->', 'Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { products.forEach { p ->', s, count=1)
           if n != 1: raise SystemExit(f'product list conversion failed: {n}')
           # Tighten the search panel and vertical gaps.
           s = s.replace('Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {', 'Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {', 1)
