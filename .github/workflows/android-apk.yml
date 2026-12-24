@@ -68,6 +68,43 @@ jobs:
       - name: Inspect app source for requested UI changes
         working-directory: extracted/modiryar
         run: sed -n '280,560p' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
+      - name: Connect barcode scanner to sales dialog
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          old_call = 'if (showSale) SaleDialog(onDismiss = { showSale = false }, onConfirm = { code, qty ->'
+          new_call = '''if (showSale) SaleDialog(
+                      scannedBarcode = barcode,
+                      onScan = {
+                          barcode = ""
+                          if (cameraGranted) showScannerState = true
+                          else { pendingScannerOpen = true; cameraPermission.launch(Manifest.permission.CAMERA) }
+                      },
+                      onDismiss = { showSale = false },
+                      onConfirm = { code, qty ->'''
+          if old_call not in s:
+              raise SystemExit('SaleDialog call anchor not found')
+          s = s.replace(old_call, new_call, 1)
+          old_sig = '@Composable private fun SaleDialog(onDismiss: () -> Unit, onConfirm: (String, Int) -> Unit) {\n    var barcode by remember { mutableStateOf("") }'
+          new_sig = '''@Composable private fun SaleDialog(scannedBarcode: String, onScan: () -> Unit, onDismiss: () -> Unit, onConfirm: (String, Int) -> Unit) {
+              var barcode by remember { mutableStateOf("") }
+              LaunchedEffect(scannedBarcode) { if (scannedBarcode.isNotBlank()) barcode = scannedBarcode }'''
+          if old_sig not in s:
+              raise SystemExit('SaleDialog signature anchor not found')
+          s = s.replace(old_sig, new_sig, 1)
+          old_field = '            OutlinedTextField(barcode, { barcode = it }, label = { Text("بارکد کالا") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))'
+          new_field = '''            OutlinedTextField(barcode, { barcode = it }, modifier = Modifier.fillMaxWidth(), label = { Text("بارکد کالا") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                      OutlinedButton(onClick = onScan, modifier = Modifier.fillMaxWidth()) {
+                          Icon(Icons.Default.QrCodeScanner, null); Spacer(Modifier.width(6.dp)); Text("اسکن بارکد با دوربین")
+                      }'''
+          if old_field not in s:
+              raise SystemExit('SaleDialog barcode field anchor not found')
+          s = s.replace(old_field, new_field, 1)
+          p.write_text(s)
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
