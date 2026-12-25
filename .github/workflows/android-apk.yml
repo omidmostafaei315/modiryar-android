@@ -54,21 +54,30 @@ jobs:
           manifest = Path('app/src/main/AndroidManifest.xml')
           if not manifest.exists(): raise SystemExit('AndroidManifest.xml not found')
           xml = manifest.read_text()
-          app_match = re.search(r'<application\\b[^>]*>', xml, re.S)
-          if not app_match: raise SystemExit('application element not found')
-          tag = app_match.group(0)
-          tag = re.sub(r'android:label="[^"]*"', 'android:label="کالاپلاس"', tag)
-          if 'android:label=' not in tag: tag = tag[:-1] + ' android:label="کالاپلاس">'
-          tag = re.sub(r'android:icon="[^"]*"', 'android:icon="@mipmap/ic_launcher"', tag)
-          if 'android:icon=' not in tag: tag = tag[:-1] + ' android:icon="@mipmap/ic_launcher">'
-          tag = re.sub(r'android:roundIcon="[^"]*"', 'android:roundIcon="@mipmap/ic_launcher"', tag)
-          if 'android:roundIcon=' not in tag: tag = tag[:-1] + ' android:roundIcon="@mipmap/ic_launcher">'
-          xml = xml[:app_match.start()] + tag + xml[app_match.end():]
+          start = xml.find('<application')
+          end = xml.find('>', start)
+          if start < 0 or end < 0: raise SystemExit('application element not found')
+          tag = xml[start:end+1]
+          def set_attr(tag, name, value):
+              import re
+              pattern = name + r'="[^"]*"'
+              if re.search(pattern, tag):
+                  return re.sub(pattern, name + '="' + value + '"', tag, count=1)
+              return tag[:-1] + ' ' + name + '="' + value + '">'
+          tag = set_attr(tag, 'android:label', 'کالاپلاس')
+          tag = set_attr(tag, 'android:icon', '@mipmap/ic_launcher')
+          tag = set_attr(tag, 'android:roundIcon', '@mipmap/ic_launcher')
+          xml = xml[:start] + tag + xml[end+1:]
           manifest.write_text(xml)
           for strings in res.rglob('strings.xml'):
-              text = strings.read_text()
-              text = re.sub(r'(<string\\s+name="app_name"[^>]*>).*?(</string>)', r'\\1کالاپلاس\\2', text, flags=re.S)
-              strings.write_text(text)
+              content = strings.read_text()
+              a = content.find('<string name="app_name"')
+              if a >= 0:
+                  b = content.find('>', a)
+                  c = content.find('</string>', b)
+                  if b >= 0 and c >= 0:
+                      content = content[:b+1] + 'کالاپلاس' + content[c:]
+              strings.write_text(content)
           print('Launcher icon and app display name set to Kalaplus.')
           PY
       - name: Align Java and Kotlin JVM targets
