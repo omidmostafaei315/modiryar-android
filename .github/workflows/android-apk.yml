@@ -76,7 +76,7 @@ jobs:
           tag = set_attr(tag, 'android:label', 'کالاپلاس')
           tag = set_attr(tag, 'android:icon', '@mipmap/ic_launcher')
           tag = set_attr(tag, 'android:roundIcon', '@mipmap/ic_launcher_round')
-          xml = xml[:start] + tag + xml[end+len("          manifest.write_text(xml)\n"):]
+          xml = xml[:start] + tag + xml[end+1:]
           # Also override any launcher activity/alias icon that could shadow application icon.
           import re
           xml = re.sub(r'(<(?:activity|activity-alias)\\b[^>]*?)android:icon="[^"]*"',
