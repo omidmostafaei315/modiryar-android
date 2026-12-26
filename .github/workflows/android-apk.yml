@@ -689,9 +689,9 @@ jobs:
                               Text("مدیریار", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold)'''
               once(home_anchor, page, 'home/management page branch')
               # Close the dashboard else branch immediately before the dashboard root Column closes.
-              marker = '\\n                    }\\n                }\\n                if (showHistory)'
+              marker = '\n                    }\n                }\n                if (showHistory)'
               if marker not in s: raise SystemExit('Dashboard closing anchor not found')
-              s = s.replace(marker, '\\n                    }\\n                    }\\n                }\\n                if (showHistory)', 1)
+              s = s.replace(marker, '\n                    }\n                    }\n                }\n                if (showHistory)', 1)
 
           # Add the management entry card below the existing product-count/stock cards.
           entry_anchor = '                        Spacer(Modifier.height(18.dp))\n                        Text("گزارش مالی"'
