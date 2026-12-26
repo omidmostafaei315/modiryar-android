@@ -560,7 +560,7 @@ jobs:
               '                            }',
               '                        }'
           ]
-          panel = '\\n'.join(lines) + '\\n'
+          panel = '\n'.join(lines) + '\n'
           s = s.replace(anchor, panel + anchor, 1)
           p.write_text(s)
           print('Low-stock warning list added with threshold 3.')
