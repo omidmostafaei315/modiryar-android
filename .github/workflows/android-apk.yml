@@ -542,26 +542,25 @@ jobs:
           s = p.read_text()
           anchor = '                        Text("فهرست کالاها", color = Gold, fontWeight = FontWeight.Bold)'
           if anchor not in s:
-              raise SystemExit('Product list heading anchor not found; refusing unsafe patch.')
+              raise SystemExit('Product list heading anchor not found.')
           if 'کالاهای رو به اتمام (' in s:
-              raise SystemExit('Low-stock section already exists; refusing duplicate insertion.')
-          panel = """                        val lowStockProducts = products.filter { it.stock <= 3 }
-                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("کالاهای رو به اتمام (موجودی ۳ عدد یا کمتر): ${lowStockProducts.size}", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                                if (lowStockProducts.isEmpty()) {
-                                    Text("در حال حاضر کالای کم‌موجودی ندارید.", color = Color.LightGray, fontSize = 12.sp)
-                                } else {
-                                    lowStockProducts.forEach { p ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(p.name, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                            Text("موجودی: ${p.stock}", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-"""
+              raise SystemExit('Low-stock section already exists.')
+          lines = [
+              '                        val lowStockProducts = products.filter { it.stock <= 3 }',
+              '                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth()) {',
+              '                            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {',
+              '                                Text("کالاهای رو به اتمام (۳ عدد یا کمتر): ${lowStockProducts.size}", color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)',
+              '                                if (lowStockProducts.isEmpty()) Text("در حال حاضر کالای کم‌موجودی ندارید.", color = Color.LightGray, fontSize = 12.sp)',
+              '                                else lowStockProducts.forEach { p ->',
+              '                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {',
+              '                                        Text(p.name, color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))',
+              '                                        Text("موجودی: ${p.stock}", color = Color(0xFFFF7777), fontWeight = FontWeight.Bold, fontSize = 12.sp)',
+              '                                    }',
+              '                                }',
+              '                            }',
+              '                        }'
+          ]
+          panel = '\\n'.join(lines) + '\\n'
           s = s.replace(anchor, panel + anchor, 1)
           p.write_text(s)
           print('Low-stock warning list added with threshold 3.')
