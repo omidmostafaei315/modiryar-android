@@ -694,7 +694,7 @@ jobs:
               s = s.replace(marker, '\n                    }\n                    }\n                }\n                if (showHistory)', 1)
 
           # Add the management entry card below the existing product-count/stock cards.
-          entry_anchor = '                        Spacer(Modifier.height(18.dp))\n                        Text("گزارش مالی"'
+          entry_anchor = '                        Spacer(Modifier.height(7.dp))\n                        Text("گزارش مالی"'
           entry = '''                        Spacer(Modifier.height(8.dp))
                           Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth().clickable { showManageProducts = true }) {
                               Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
