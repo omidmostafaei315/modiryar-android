@@ -600,6 +600,185 @@ jobs:
           p.write_text(s)
           print('Audible scan confirmation beep added.')
           PY
+      - name: Add dedicated compact product management screen
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          db = Path('app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt')
+          ds = db.read_text()
+          if 'suspend fun updateProduct' not in ds:
+              anchor = '    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(product: Product)'
+              if anchor not in ds: raise SystemExit('ProductDao insert anchor missing')
+              ds = ds.replace(anchor, anchor + '''
+              @Query("UPDATE products SET barcode = :barcode, name = :name, purchasePrice = :purchasePrice, retailPrice = :retailPrice, stock = :stock WHERE id = :id")
+              suspend fun updateProduct(id: Long, barcode: String, name: String, purchasePrice: Long, retailPrice: Long, stock: Int): Int
+              @Query("DELETE FROM products WHERE id = :id")
+              suspend fun deleteProduct(id: Long): Int
+              ''', 1)
+              db.write_text(ds)
+
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          def once(old, new, label):
+              global s
+              if old not in s: raise SystemExit('Missing anchor: ' + label)
+              s = s.replace(old, new, 1)
+
+          if 'var showManageProducts' not in s:
+              once('            var showAdd by remember { mutableStateOf(false) }',
+                   '            var showAdd by remember { mutableStateOf(false) }\n            var showManageProducts by remember { mutableStateOf(false) }\n            var productSearchQuery by remember { mutableStateOf("") }\n            var editingProduct by remember { mutableStateOf<Product?>(null) }\n            var deleteCandidate by remember { mutableStateOf<Product?>(null) }',
+                   'management screen state')
+
+          if 'import androidx.compose.foundation.clickable' not in s:
+              s = s.replace('import androidx.compose.foundation.background', 'import androidx.compose.foundation.background\nimport androidx.compose.foundation.clickable', 1)
+          if 'import androidx.compose.material.icons.filled.Edit' not in s:
+              s = s.replace('import androidx.compose.material.icons.filled.Add', 'import androidx.compose.material.icons.filled.Add\nimport androidx.compose.material.icons.filled.Edit\nimport androidx.compose.material.icons.filled.Delete', 1)
+
+          # Remove the old full-width product list from the dashboard; keep the low-stock warning panel above it.
+          if 'Text("فهرست کالاها"' in s:
+              lines = s.splitlines(True)
+              i = next(i for i,x in enumerate(lines) if 'Text("فهرست کالاها"' in x)
+              j = i + 1
+              while j < len(lines) and not re.search(r'(LazyColumn|Column)\s*\(', lines[j]): j += 1
+              if j == len(lines): raise SystemExit('Old product list container not found')
+              depth = 0
+              started = False
+              k = j
+              while k < len(lines):
+                  depth += lines[k].count('{') - lines[k].count('}')
+                  if '{' in lines[k]: started = True
+                  if started and depth == 0:
+                      k += 1
+                      break
+                  k += 1
+              if not started or depth != 0: raise SystemExit('Could not isolate old product list')
+              del lines[i:k]
+              s = ''.join(lines)
+
+          # Add a dedicated management page inside the existing dashboard container.
+          home_anchor = '                        Text("مدیریار", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold)'
+          if 'if (showManageProducts) {' not in s:
+              page = '''                        if (showManageProducts) {
+                                  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                      Text("مدیریت کالاها", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                      TextButton(onClick = { showManageProducts = false }) { Text("بازگشت", color = Gold) }
+                                  }
+                                  Button(onClick = { newProductBarcode = null; showAdd = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) {
+                                      Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("ثبت کالای جدید")
+                                  }
+                                  OutlinedTextField(value = productSearchQuery, onValueChange = { productSearchQuery = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("جست‌وجو با نام یا بارکد") })
+                                  Text("تعداد کالاها: ${products.size}", color = Color.LightGray, fontSize = 12.sp)
+                                  val visibleProducts = products.filter { productSearchQuery.isBlank() || it.name.contains(productSearchQuery.trim(), true) || it.barcode.contains(productSearchQuery.trim()) }.sortedByDescending { it.id }
+                                  if (visibleProducts.isEmpty()) Text("کالایی پیدا نشد.", color = Color.LightGray, modifier = Modifier.padding(12.dp))
+                                  else visibleProducts.forEach { product ->
+                                      Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth()) {
+                                          Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                              Text(product.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
+                                              Text("بارکد: ${product.barcode}", color = Color.LightGray, fontSize = 10.sp, maxLines = 1)
+                                              Text("خرید: ${money(product.purchasePrice)}  •  مصرف: ${money(product.retailPrice)}  •  موجودی: ${product.stock}", color = Gold, fontSize = 10.sp, maxLines = 1)
+                                              Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                  TextButton(onClick = { editingProduct = product }) { Icon(Icons.Default.Edit, null); Text("ویرایش") }
+                                                  TextButton(onClick = { deleteCandidate = product }) { Icon(Icons.Default.Delete, null, tint = Color(0xFFFF7777)); Text("حذف", color = Color(0xFFFF7777)) }
+                                              }
+                                          }
+                                      }
+                                  }
+                              } else {
+                              Text("مدیریار", color = Gold, fontSize = 28.sp, fontWeight = FontWeight.Bold)'''
+              once(home_anchor, page, 'home/management page branch')
+              # Close the dashboard else branch immediately before the dashboard root Column closes.
+              marker = '\\n                    }\\n                }\\n                if (showHistory)'
+              if marker not in s: raise SystemExit('Dashboard closing anchor not found')
+              s = s.replace(marker, '\\n                    }\\n                    }\\n                }\\n                if (showHistory)', 1)
+
+          # Add the management entry card below the existing product-count/stock cards.
+          entry_anchor = '                        Spacer(Modifier.height(18.dp))\n                        Text("گزارش مالی"'
+          entry = '''                        Spacer(Modifier.height(8.dp))
+                          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929)), modifier = Modifier.fillMaxWidth().clickable { showManageProducts = true }) {
+                              Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                  Icon(Icons.Default.Inventory2, null, tint = Gold)
+                                  Spacer(Modifier.width(10.dp))
+                                  Column(Modifier.weight(1f)) {
+                                      Text("مدیریت کالاها", color = Color.White, fontWeight = FontWeight.Bold)
+                                      Text("افزودن، ویرایش و حذف کالاها", color = Color.LightGray, fontSize = 11.sp)
+                                  }
+                                  Text("${products.size}", color = Gold, fontWeight = FontWeight.Bold)
+                              }
+                          }
+                        Spacer(Modifier.height(18.dp))
+                        Text("گزارش مالی"'''
+          if 'افزودن، ویرایش و حذف کالاها' not in s:
+              once(entry_anchor, entry, 'dashboard management entry card')
+
+          # Ensure new products appear first in the management page and provide edit/delete dialogs.
+          if 'if (editingProduct != null)' not in s:
+              dialog_code = '''
+                  if (editingProduct != null) {
+                      EditProductDialog(product = editingProduct!!, onDismiss = { editingProduct = null }, onSave = { updated ->
+                          lifecycleScope.launch {
+                              try {
+                                  val changed = dao.updateProduct(updated.id, updated.barcode.trim(), updated.name.trim(), updated.purchasePrice, updated.retailPrice, updated.stock)
+                                  message = if (changed > 0) "اطلاعات کالا ویرایش شد." else "کالا پیدا نشد."
+                              } catch (_: Exception) { message = "بارکد واردشده تکراری است یا ویرایش انجام نشد." }
+                              editingProduct = null
+                          }
+                      })
+                  }
+                  if (deleteCandidate != null) {
+                      AlertDialog(
+                          onDismissRequest = { deleteCandidate = null },
+                          title = { Text("حذف کالا") },
+                          text = { Text("کالای «${deleteCandidate!!.name}» حذف شود؟ سوابق فروش قبلی حفظ می‌شوند.") },
+                          confirmButton = { TextButton(onClick = {
+                              val target = deleteCandidate!!
+                              lifecycleScope.launch {
+                                  val removed = dao.deleteProduct(target.id)
+                                  message = if (removed > 0) "کالا حذف شد؛ سوابق فروش حفظ شدند." else "حذف کالا انجام نشد."
+                                  deleteCandidate = null
+                              }
+                          }) { Text("حذف", color = Color.Red) } },
+                          dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("انصراف") } }
+                      )
+                  }
+              '''
+              anchor = '                if (showHistory) {'
+              once(anchor, dialog_code + '\n' + anchor, 'edit/delete confirmation dialogs')
+
+          if '@Composable private fun EditProductDialog(' not in s:
+              s += '''
+
+          @Composable private fun EditProductDialog(product: Product, onDismiss: () -> Unit, onSave: (Product) -> Unit) {
+              var barcode by remember(product.id) { mutableStateOf(product.barcode) }
+              var name by remember(product.id) { mutableStateOf(product.name) }
+              var buy by remember(product.id) { mutableStateOf(product.purchasePrice.toString()) }
+              var retail by remember(product.id) { mutableStateOf(product.retailPrice.toString()) }
+              var stock by remember(product.id) { mutableStateOf(product.stock.toString()) }
+              AlertDialog(
+                  onDismissRequest = onDismiss,
+                  title = { Text("ویرایش کالا") },
+                  text = {
+                      Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                          OutlinedTextField(barcode, { barcode = it }, label = { Text("بارکد") }, singleLine = true)
+                          OutlinedTextField(name, { name = it }, label = { Text("نام کالا") }, singleLine = true)
+                          OutlinedTextField(buy, { buy = it }, label = { Text("قیمت خرید (تومان)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                          OutlinedTextField(retail, { retail = it }, label = { Text("قیمت مصرف‌کننده (تومان)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                          OutlinedTextField(stock, { stock = it }, label = { Text("موجودی") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                      }
+                  },
+                  confirmButton = { TextButton(onClick = {
+                      val b = buy.toLongOrNull(); val r = retail.toLongOrNull(); val q = stock.toIntOrNull()
+                      if (barcode.isNotBlank() && name.isNotBlank() && b != null && r != null && q != null && q >= 0)
+                          onSave(product.copy(barcode = barcode.trim(), name = name.trim(), purchasePrice = b, retailPrice = r, stock = q))
+                  }) { Text("ذخیره تغییرات", color = Gold) } },
+                  dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+              )
+          }
+              '''
+          p.write_text(s)
+          print('Dedicated compact product management screen, edit and safe delete implemented.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
