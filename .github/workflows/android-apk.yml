@@ -600,6 +600,120 @@ jobs:
           p.write_text(s)
           print('Audible scan confirmation beep added.')
           PY
+      - name: Restore full product management (add, edit, delete)
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          db = Path('app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt')
+          ds = db.read_text()
+          if 'suspend fun update(product: Product)' not in ds:
+              anchor = '    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insert(product: Product)'
+              if anchor not in ds: raise SystemExit('ProductDao insert anchor missing')
+              ds = ds.replace(anchor, anchor + '\\n    @Update suspend fun update(product: Product)\\n    @Query("DELETE FROM products WHERE id = :id") suspend fun deleteById(id: Long): Int', 1)
+              db.write_text(ds)
+
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          if 'var editingProduct by remember' not in s:
+              anchor = '            var showAdd by remember { mutableStateOf(false) }'
+              if anchor not in s: raise SystemExit('showAdd state anchor missing')
+              s = s.replace(anchor, anchor + '\\n            var editingProduct by remember { mutableStateOf<Product?>(null) }\\n            var deletingProduct by remember { mutableStateOf<Product?>(null) }', 1)
+
+          heading = '                        Text("فهرست کالاها", color = Gold, fontWeight = FontWeight.Bold)'
+          if heading not in s: raise SystemExit('product list heading missing')
+          if 'Text("افزودن کالای جدید")' not in s:
+              s = s.replace(heading, heading + '\\n                        Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink)) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("افزودن کالای جدید") }', 1)
+
+          price_line = '                                        Text("خرید: ${money(p.purchasePrice)}  •  مصرف‌کننده: ${money(p.retailPrice)}  •  موجودی: ${p.stock}", color = Gold, fontSize = 12.sp)'
+          actions = price_line + '''
+                                                  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                      OutlinedButton(onClick = { editingProduct = p }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) { Text("ویرایش") }
+                                                      OutlinedButton(onClick = { deletingProduct = p }, modifier = Modifier.weight(1f), colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFF7777))) { Text("حذف") }
+                                                  }'''
+          if 'onClick = { editingProduct = p }' not in s:
+              if price_line not in s: raise SystemExit('product row price anchor missing')
+              s = s.replace(price_line, actions, 1)
+
+          dialog_anchor = '                if (showSale) SaleDialog('
+          dialogs = '''                editingProduct?.let { product ->
+                    EditProductDialog(
+                        product = product,
+                        onDismiss = { editingProduct = null },
+                        onSave = { updated ->
+                            lifecycleScope.launch {
+                                try {
+                                    dao.update(updated)
+                                    message = "مشخصات کالا با موفقیت ویرایش شد."
+                                } catch (_: Exception) {
+                                    message = "بارکد تکراری است؛ کالا ویرایش نشد."
+                                }
+                                editingProduct = null
+                            }
+                        }
+                    )
+                }
+                deletingProduct?.let { product ->
+                    AlertDialog(
+                        onDismissRequest = { deletingProduct = null },
+                        title = { Text("حذف کالا") },
+                        text = { Text("«${product.name}» حذف شود؟ سوابق فروش قبلی حفظ می‌شوند.") },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                lifecycleScope.launch {
+                                    dao.deleteById(product.id)
+                                    message = "کالا حذف شد."
+                                    deletingProduct = null
+                                }
+                            }) { Text("حذف کالا", color = Color.Red) }
+                        },
+                        dismissButton = { TextButton(onClick = { deletingProduct = null }) { Text("انصراف") } }
+                    )
+                }
+'''
+          if 'editingProduct?.let { product ->' not in s:
+              if dialog_anchor not in s: raise SystemExit('sale dialog insertion anchor missing')
+              s = s.replace(dialog_anchor, dialogs + dialog_anchor, 1)
+
+          fn_anchor = '@Composable private fun AddProductDialog('
+          edit_fn = '''@Composable private fun EditProductDialog(product: Product, onDismiss: () -> Unit, onSave: (Product) -> Unit) {
+              var barcode by remember(product.id) { mutableStateOf(product.barcode) }
+              var name by remember(product.id) { mutableStateOf(product.name) }
+              var buy by remember(product.id) { mutableStateOf(product.purchasePrice.toString()) }
+              var retail by remember(product.id) { mutableStateOf(product.retailPrice.toString()) }
+              var stock by remember(product.id) { mutableStateOf(product.stock.toString()) }
+              AlertDialog(
+                  onDismissRequest = onDismiss,
+                  title = { Text("ویرایش کالا") },
+                  text = {
+                      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                          OutlinedTextField(barcode, { barcode = it }, modifier = Modifier.fillMaxWidth(), label = { Text("بارکد") }, singleLine = true)
+                          OutlinedTextField(name, { name = it }, modifier = Modifier.fillMaxWidth(), label = { Text("نام کالا") }, singleLine = true)
+                          OutlinedTextField(buy, { buy = it }, modifier = Modifier.fillMaxWidth(), label = { Text("قیمت خرید (تومان)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                          OutlinedTextField(retail, { retail = it }, modifier = Modifier.fillMaxWidth(), label = { Text("قیمت مصرف‌کننده (تومان)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                          OutlinedTextField(stock, { stock = it }, modifier = Modifier.fillMaxWidth(), label = { Text("موجودی") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                      }
+                  },
+                  confirmButton = {
+                      TextButton(onClick = {
+                          val b = buy.toLongOrNull(); val r = retail.toLongOrNull(); val q = stock.toIntOrNull()
+                          if (barcode.isNotBlank() && name.isNotBlank() && b != null && r != null && q != null && q >= 0)
+                              onSave(product.copy(barcode = barcode.trim(), name = name.trim(), purchasePrice = b, retailPrice = r, stock = q))
+                      }) { Text("ذخیره تغییرات", color = Gold) }
+                  },
+                  dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
+              )
+          }
+
+'''
+          if 'private fun EditProductDialog(' not in s:
+              if fn_anchor not in s: raise SystemExit('AddProductDialog function anchor missing')
+              s = s.replace(fn_anchor, edit_fn + fn_anchor, 1)
+
+          p.write_text(s)
+          print('Product add/edit/delete UI and DAO operations installed.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
