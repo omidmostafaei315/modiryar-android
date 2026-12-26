@@ -779,6 +779,68 @@ jobs:
           p.write_text(s)
           print('Dedicated compact product management screen, edit and safe delete implemented.')
           PY
+      - name: Enlarge sales total and hide gross profit in sale screen
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+
+          def find_text_call(source, phrase):
+              pos = source.find(phrase)
+              if pos < 0:
+                  raise SystemExit(f'Required sales label not found: {phrase}')
+              start = source.rfind('Text(', 0, pos)
+              if start < 0:
+                  raise SystemExit(f'Text composable not found for: {phrase}')
+              depth = 0
+              in_string = False
+              escaped = False
+              for i in range(start + 4, len(source)):
+                  ch = source[i]
+                  if in_string:
+                      if escaped: escaped = False
+                      elif ch == '\\\\': escaped = True
+                      elif ch == '"': in_string = False
+                      continue
+                  if ch == '"':
+                      in_string = True
+                  elif ch == '(':
+                      depth += 1
+                  elif ch == ')':
+                      depth -= 1
+                      if depth == 0:
+                          return start, i + 1
+              raise SystemExit(f'Unclosed Text composable for: {phrase}')
+
+          # Remove only the gross-profit Text composable from the sales UI.
+          if 'سود ناخالص' in s:
+              a, b = find_text_call(s, 'سود ناخالص')
+              line_start = s.rfind('\\n', 0, a) + 1
+              line_end = s.find('\\n', b)
+              if line_end < 0: line_end = len(s)
+              if s[line_start:a].strip() == '' and s[b:line_end].strip() == '':
+                  s = s[:line_start] + s[line_end + (line_end < len(s)):]
+              else:
+                  s = s[:a] + s[b:]
+          else:
+              print('Gross profit label already absent.')
+
+          # Make the total amount prominent without changing its calculation.
+          a, b = find_text_call(s, 'جمع کل')
+          call = s[a:b]
+          if 'fontSize' in call:
+              import re
+              call = re.sub(r'fontSize\\s*=\\s*[^,})]+', 'fontSize = 26.sp', call, count=1)
+          else:
+              call = call[:-1] + ', fontSize = 26.sp, fontWeight = FontWeight.Bold)'
+          if 'fontWeight' not in call:
+              call = call[:-1] + ', fontWeight = FontWeight.Bold)'
+          s = s[:a] + call + s[b:]
+          p.write_text(s)
+          print('Sales total enlarged; gross-profit line removed from sale screen.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
