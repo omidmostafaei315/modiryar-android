@@ -577,27 +577,26 @@ jobs:
           from pathlib import Path
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
           s = p.read_text()
-          if 'import android.media.AudioManager' not in s:
-              s = s.replace('import android.Manifest', 'import android.Manifest\\nimport android.media.AudioManager\\nimport android.media.ToneGenerator', 1)
-          anchor = '    val delivered = remember { AtomicBoolean(false) }'
-          if anchor not in s:
-              raise SystemExit('Scanner delivered-state anchor missing')
+          if 'import android.media.ToneGenerator' not in s:
+              s = s.replace('import android.Manifest', 'import android.Manifest\nimport android.media.AudioManager\nimport android.media.ToneGenerator', 1)
+          delivered = '    val delivered = remember { AtomicBoolean(false) }'
           if 'val scanTone = remember' not in s:
-              s = s.replace(anchor, anchor + '\\n    val scanTone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100) }', 1)
-          anchor = 'DisposableEffect(previewView, lifecycleOwner, scanner) {'
-          if anchor not in s:
-              raise SystemExit('Scanner DisposableEffect anchor missing')
-          s = s.replace(anchor, 'DisposableEffect(previewView, lifecycleOwner, scanner, scanTone) {', 1)
-          anchor = '                                    onBarcodeDetected(value)'
-          if anchor not in s:
-              raise SystemExit('Barcode callback anchor missing')
-          if 'scanTone.startTone(ToneGenerator.TONE_PROP_BEEP' not in s:
-              s = s.replace(anchor, '                                    scanTone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)\\n' + anchor, 1)
-          anchor = '            scanner.close()'
-          if anchor not in s:
-              raise SystemExit('Scanner cleanup anchor missing')
+              if delivered not in s: raise SystemExit('Scanner delivered-state anchor missing')
+              s = s.replace(delivered, delivered + '\n    val scanTone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100) }', 1)
+          # Add beep immediately after ML Kit has positively decoded a barcode.
+          callback = 'onBarcodeDetected(value)'
+          if 'scanTone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)' not in s:
+              if callback not in s: raise SystemExit('Barcode callback anchor missing')
+              s = s.replace(callback, 'scanTone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)\n                                    ' + callback, 1)
+          effect = 'DisposableEffect(previewView, lifecycleOwner, scanner, scanTone) {'
+          old_effect = 'DisposableEffect(previewView, lifecycleOwner, scanner) {'
+          if effect not in s:
+              if old_effect not in s: raise SystemExit('Scanner DisposableEffect anchor missing')
+              s = s.replace(old_effect, effect, 1)
+          cleanup = '            scanner.close()'
           if 'scanTone.release()' not in s:
-              s = s.replace(anchor, anchor + '\\n            scanTone.release()', 1)
+              if cleanup not in s: raise SystemExit('Scanner cleanup anchor missing')
+              s = s.replace(cleanup, cleanup + '\n            scanTone.release()', 1)
           p.write_text(s)
           print('Audible scan confirmation beep added.')
           PY
