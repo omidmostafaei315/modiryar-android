@@ -565,6 +565,37 @@ jobs:
           p.write_text(s)
           print('Low-stock warning list added with threshold 3.')
           PY
+      - name: Add audible beep on every successful barcode scan
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          if 'import android.media.AudioManager' not in s:
+              s = s.replace('import android.Manifest', 'import android.Manifest\\nimport android.media.AudioManager\\nimport android.media.ToneGenerator', 1)
+          anchor = '    val delivered = remember { AtomicBoolean(false) }'
+          if anchor not in s:
+              raise SystemExit('Scanner delivered-state anchor missing')
+          if 'val scanTone = remember' not in s:
+              s = s.replace(anchor, anchor + '\\n    val scanTone = remember { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100) }', 1)
+          anchor = 'DisposableEffect(previewView, lifecycleOwner, scanner) {'
+          if anchor not in s:
+              raise SystemExit('Scanner DisposableEffect anchor missing')
+          s = s.replace(anchor, 'DisposableEffect(previewView, lifecycleOwner, scanner, scanTone) {', 1)
+          anchor = '                                    onBarcodeDetected(value)'
+          if anchor not in s:
+              raise SystemExit('Barcode callback anchor missing')
+          if 'scanTone.startTone(ToneGenerator.TONE_PROP_BEEP' not in s:
+              s = s.replace(anchor, '                                    scanTone.startTone(ToneGenerator.TONE_PROP_BEEP, 180)\\n' + anchor, 1)
+          anchor = '            scanner.close()'
+          if anchor not in s:
+              raise SystemExit('Scanner cleanup anchor missing')
+          if 'scanTone.release()' not in s:
+              s = s.replace(anchor, anchor + '\\n            scanTone.release()', 1)
+          p.write_text(s)
+          print('Audible scan confirmation beep added.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
