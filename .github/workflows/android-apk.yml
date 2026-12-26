@@ -340,12 +340,14 @@ jobs:
               s = s.replace('import androidx.compose.foundation.layout.*', 'import androidx.compose.foundation.layout.*\nimport androidx.compose.foundation.rememberScrollState\nimport androidx.compose.foundation.verticalScroll', 1)
           old = 'Column(Modifier.fillMaxSize().padding(padding).padding(16.dp)) {'
           new = 'Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {'
-          if old not in s: raise SystemExit('dashboard root column anchor missing')
-          s = s.replace(old, new, 1)
+          if old in s:
+              s = s.replace(old, new, 1)
+          elif 'verticalScroll(rememberScrollState())' not in s:
+              raise SystemExit('dashboard root column anchor missing')
           # A scrolling parent cannot contain a vertically scrolling LazyColumn.
           # Be tolerant of formatting changes and make this patch safe to rerun.
           if 'products.forEach { p ->' not in s:
-              pattern = r'LazyColumn\\s*\\(\\s*verticalArrangement\\s*=\\s*Arrangement\\.spacedBy\\(8\\.dp\\)\\s*\\)\\s*\\{\\s*items\\s*\\(\\s*products\\s*\\)\\s*\\{\\s*p\\s*->'
+              pattern = r'LazyColumn\s*\(\s*verticalArrangement\s*=\s*Arrangement\.spacedBy\(8\.dp\)\s*\)\s*\{\s*items\s*\(\s*products\s*\)\s*\{\s*p\s*->'
               s, n = re.subn(pattern, 'Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { products.forEach { p ->', s, count=1)
               if n != 1: raise SystemExit(f'product list conversion failed: {n}; inspect MainActivity.kt LazyColumn/products block')
           # Tighten the search panel and vertical gaps.
