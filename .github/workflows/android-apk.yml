@@ -941,6 +941,42 @@ jobs:
           p.write_text(s)
           print('Verified: latest scanned product is first; live total is pinned above final-sale button.')
           PY
+      - name: Restore visible quantity controls in sales cart
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          start = s.find('@Composable private fun SaleDialog(')
+          end = s.find('private fun money(', start)
+          if start < 0 or end < 0:
+              raise SystemExit('SaleDialog boundaries not found')
+          sale = s[start:end]
+          old = '''                                Row(verticalAlignment=Alignment.CenterVertically) {
+                                    TextButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}){Text("−")}
+                                    Text(line.quantity.toString(),color=Color.White)
+                                    TextButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}){Text("+")}
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
+                                }'''
+          new = '''                                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(6.dp), modifier=Modifier.fillMaxWidth()) {
+                                    OutlinedButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)) { Text("−", fontSize=20.sp) }
+                                    Text(line.quantity.toString(),color=Color.White,fontWeight=FontWeight.Bold, modifier=Modifier.widthIn(min=24.dp))
+                                    OutlinedButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)) { Text("+", fontSize=20.sp) }
+                                    Spacer(Modifier.weight(1f))
+                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
+                                }'''
+          if old in sale:
+              sale = sale.replace(old, new, 1)
+          elif 'OutlinedButton(onClick={if(line.quantity>1)' not in sale or 'OutlinedButton(onClick={if(line.quantity<line.product.stock)' not in sale:
+              raise SystemExit('Could not safely restore both quantity controls')
+          if 'OutlinedButton(onClick={if(line.quantity>1)' not in sale or 'OutlinedButton(onClick={if(line.quantity<line.product.stock)' not in sale:
+              raise SystemExit('Quantity controls verification failed')
+          s = s[:start] + sale + s[end:]
+          p.write_text(s)
+          print('Verified: visible minus/plus quantity controls and remove action are present in every cart row.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
