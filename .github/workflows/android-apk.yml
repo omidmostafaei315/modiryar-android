@@ -956,34 +956,59 @@ jobs:
               raise SystemExit('SaleDialog boundaries not found')
           sale = s[start:end]
 
-          # Locate the product-card Column by its structural indentation, not exact
-          # multiline formatting. The card's closing brace has the same indentation.
-          card_re = re.compile(
-              r'(?m)^(?P<indent>[ \\t]*)Column\\(Modifier\\.fillMaxWidth\\(\\)\\.padding\\(6\\.dp\\)\\) \\{\\n(?P<body>.*?)(?P=indent)\\}',
-              re.S
-          )
-          matches = list(card_re.finditer(sale))
-          valid = [m for m in matches if 'Text(line.product.name' in m.group('body')
-                   and 'Text(money(line.product.retailPrice)' in m.group('body')
-                   and 'Row(verticalAlignment=Alignment.CenterVertically)' in m.group('body')]
-          if len(valid) != 1:
-              raise SystemExit(f'Expected one structurally matched product card; found {len(valid)}')
-          m = valid[0]
-          i = m.group('indent')
-          lines = [
-              i + 'Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {',
-              i + '    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {',
-              i + '        Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=25.sp)}',
-              i + '        Text(line.quantity.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)',
-              i + '        Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=25.sp)}',
-              i + '        Spacer(Modifier.weight(1f))',
-              i + '        TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}',
-              i + '    }',
-              i + '    Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)',
-              i + '    Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)',
-              i + '}'
-          ]
-          sale = sale[:m.start()] + '\\n'.join(lines) + sale[m.end():]
+          # Find the exact product-card Column, then locate its matching brace
+          # with a small Kotlin-aware scanner. This avoids brittle multiline regex.
+          anchor = 'Column(Modifier.fillMaxWidth().padding(6.dp)) {'
+          card_start = sale.find(anchor)
+          if card_start < 0:
+              raise SystemExit('Product card Column anchor not found in SaleDialog')
+          open_brace = sale.find('{', card_start)
+          depth = 0
+          in_string = False
+          escaped = False
+          close_brace = -1
+          for pos in range(open_brace, len(sale)):
+              ch = sale[pos]
+              if in_string:
+                  if escaped:
+                      escaped = False
+                  elif ch == '\\':
+                      escaped = True
+                  elif ch == '"':
+                      in_string = False
+                  continue
+              if ch == '"':
+                  in_string = True
+              elif ch == '{':
+                  depth += 1
+              elif ch == '}':
+                  depth -= 1
+                  if depth == 0:
+                      close_brace = pos
+                      break
+          if close_brace < 0:
+              raise SystemExit('Could not find matching end of product card Column')
+          old_card = sale[card_start:close_brace + 1]
+          if 'Text(line.product.name' not in old_card or 'line.quantity' not in old_card:
+              raise SystemExit('Located Column is not the expected product card')
+
+          indent_line = sale.rfind('\n', 0, card_start) + 1
+          indent = sale[indent_line:card_start]
+          replacement = '\n'.join([
+              'Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {',
+              '    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {',
+              '        Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=25.sp)}',
+              '        Text(line.quantity.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)',
+              '        Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=25.sp)}',
+              '        Spacer(Modifier.weight(1f))',
+              '        TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}',
+              '    }',
+              '    Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)',
+              '    Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)',
+              '}'
+          ])
+          replacement = replacement.replace('\n', '\n' + indent)
+          sale = sale[:card_start] + replacement + sale[close_brace + 1:]
 
           old_col = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
           new_col = 'Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {'
@@ -994,13 +1019,15 @@ jobs:
 
           s = s[:start] + sale + s[end:]
           s, camera_count = re.subn(
-              r'(AndroidView\\(factory = \\{ previewView \\}, modifier = Modifier\\.fillMaxWidth\\(\\)\\.height\\()115(\\.dp\\)\\)',
-              r'\\g<1>100\\g<2>', s, count=1
+              r'(AndroidView\(factory = \{ previewView \}, modifier = Modifier\.fillMaxWidth\(\)\.height\()115(\.dp\)\))',
+              r'\g<1>100\g<2>', s, count=1
           )
           if camera_count != 1 and 'height(100.dp)' not in s:
               raise SystemExit('Could not reduce embedded camera height')
 
-          sale = s[s.find('@Composable private fun SaleDialog('):s.find('private fun money(', s.find('@Composable private fun SaleDialog('))]
+          sale_start = s.find('@Composable private fun SaleDialog(')
+          sale_end = s.find('private fun money(', sale_start)
+          sale = s[sale_start:sale_end]
           checks = {
               'large minus control above product name': 'Button(onClick={if(line.quantity>1)' in sale and sale.index('Text("−",fontSize=25.sp)') < sale.index('Text(line.product.name'),
               'large plus control above product name': 'Button(onClick={if(line.quantity<line.product.stock)' in sale and sale.index('Text("+",fontSize=25.sp)') < sale.index('Text(line.product.name'),
@@ -1013,7 +1040,7 @@ jobs:
           if not all(checks.values()):
               raise SystemExit('Sales dialog source verification failed.')
           p.write_text(s)
-          print('Quantity controls repositioned with robust structural matching.')
+          print('Quantity controls repositioned using brace-matched Kotlin structure.')
           PY
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
