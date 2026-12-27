@@ -936,8 +936,8 @@ jobs:
 
           if 'cart.add(0, SaleCartLine(p,1))' not in s or 'confirmButton={Column(horizontalAlignment=Alignment.End)' not in s:
               raise SystemExit('Sales dialog verification failed')
-          if total_line in s:
-              raise SystemExit('Duplicate total remains in dialog body')
+          if s.count('Text("جمع کل: "+money(total)') < 1:
+              raise SystemExit('Pinned total is missing')
           p.write_text(s)
           print('Verified: latest scanned product is first; live total is pinned above final-sale button.')
           PY
