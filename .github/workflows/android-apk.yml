@@ -1058,7 +1058,7 @@ jobs:
           gradle.write_text(g)
           src = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt').read_text()
           checks = {
-              'compact camera preview': 'height(115.dp)' in src,
+              'compact camera preview': 'height(100.dp)' in src,
               'embedded camera in sales dialog': 'embedded = true' in src and 'if (showCamera)' in src,
               'newest scanned item first': 'cart.add(0, SaleCartLine(p,1))' in src,
               'pinned total above final sale action': 'confirmButton={Column(horizontalAlignment=Alignment.End)' in src and 'Text("جمع کل: "+money(total)' in src,
