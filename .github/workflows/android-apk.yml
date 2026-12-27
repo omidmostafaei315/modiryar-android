@@ -829,122 +829,80 @@ jobs:
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
           s = p.read_text()
 
-          old_sig = """    onBarcodeDetected: (String) -> Unit,
-              continuous: Boolean = false
-          ) {"""
-          new_sig = """    onBarcodeDetected: (String) -> Unit,
-              continuous: Boolean = false,
-              embedded: Boolean = false
-          ) {"""
-          if old_sig not in s:
-              raise SystemExit('Barcode scanner signature anchor missing')
-          s = s.replace(old_sig, new_sig, 1)
+          # Keep the existing standalone scanner for product registration, but allow
+          # the same camera preview to render inline inside the sales dialog.
+          if 'embedded: Boolean = false' not in s:
+              s, n = re.subn(r'(continuous: Boolean = false,?\\n\\s*)\\) \\{', r'\\1embedded: Boolean = false\\n) {', s, count=1)
+              if n != 1:
+                  raise SystemExit('Could not extend scanner parameters safely')
 
-          old_ui = """    Dialog(onDismissRequest = onDismiss) {
-                  Surface(
-                      modifier = Modifier.fillMaxWidth(),
-                      shape = RoundedCornerShape(18.dp),
-                      color = Color(0xFF242424)
-                  ) {
-                      Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                          Text("اسکن بارکد کالا", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                          Spacer(Modifier.height(12.dp))
-                          AndroidView(
-                              factory = { previewView },
-                              modifier = Modifier.fillMaxWidth().height(340.dp)
-                          )
-                          Spacer(Modifier.height(8.dp))
-                          Text("بارکد را داخل کادر دوربین قرار دهید.", color = Color.White, fontSize = 13.sp)
-                          TextButton(onClick = onDismiss) { Text("بستن", color = Gold) }
-                      }
-                  }
+          dialog_start = s.find('    Dialog(onDismissRequest = onDismiss) {')
+          stat_start = s.find('\\n@Composable private fun StatCard', dialog_start)
+          if dialog_start < 0 or stat_start < 0:
+              raise SystemExit('Could not locate scanner dialog boundaries')
+          scanner_dialog = s[dialog_start:stat_start]
+          if 'if (embedded)' not in scanner_dialog:
+              compact = '''    if (embedded) {
+              Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                  Text("دوربین اسکن بارکد", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                  AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(145.dp))
+                  Text("هر بار اسکن، کالا به فهرست زیر اضافه می‌شود.", color = Color.LightGray, fontSize = 10.sp)
+                  TextButton(onClick = onDismiss) { Text("بستن دوربین", color = Gold) }
               }
-          }"""
-          new_ui = """    if (embedded) {
-                  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                      Text("دوربین اسکن بارکد", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                      AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(145.dp))
-                      Text("هر بار اسکن، کالا به فهرست زیر اضافه می‌شود.", color = Color.LightGray, fontSize = 10.sp)
-                      TextButton(onClick = onDismiss) { Text("بستن دوربین", color = Gold) }
-                  }
-              } else {
-                  Dialog(onDismissRequest = onDismiss) {
-                      Surface(
-                          modifier = Modifier.fillMaxWidth(),
-                          shape = RoundedCornerShape(18.dp),
-                          color = Color(0xFF242424)
-                      ) {
-                          Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                              Text("اسکن بارکد کالا", color = Gold, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                              Spacer(Modifier.height(12.dp))
-                              AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(340.dp))
-                              Spacer(Modifier.height(8.dp))
-                              Text("بارکد را داخل کادر دوربین قرار دهید.", color = Color.White, fontSize = 13.sp)
-                              TextButton(onClick = onDismiss) { Text("بستن", color = Gold) }
-                          }
-                      }
-                  }
-              }
-          }"""
-          if old_ui not in s:
-              raise SystemExit('Scanner UI block anchor missing')
-          s = s.replace(old_ui, new_ui, 1)
+          } else {
+          ''' + scanner_dialog + '''          }
+          '''
+              s = s[:dialog_start] + compact + s[stat_start:]
 
-          old_sale_sig = """              onBarcodeConsumed: () -> Unit,
-              onDismiss: () -> Unit,
-              onConfirm: (List<SaleCartLine>) -> Unit
-          ) {"""
-          new_sale_sig = """              onBarcodeConsumed: () -> Unit,
-              showCamera: Boolean,
-              lifecycleOwner: LifecycleOwner,
-              onCloseCamera: () -> Unit,
-              onScanned: (String) -> Unit,
-              onDismiss: () -> Unit,
-              onConfirm: (List<SaleCartLine>) -> Unit
-          ) {"""
-          if old_sale_sig not in s:
-              raise SystemExit('SaleDialog signature anchor missing')
-          s = s.replace(old_sale_sig, new_sale_sig, 1)
-
+          # Pass camera state and lifecycle to the sales dialog.
           sale_start = s.find('@Composable private fun SaleDialog(')
           if sale_start < 0:
-              raise SystemExit('SaleDialog function not found')
-          col = s.find('Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {', sale_start)
-          if col < 0:
-              raise SystemExit('SaleDialog content column anchor missing')
-          insert_at = col + len('Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {')
-          camera_ui = """
-                          if (showCamera) {
-                              BarcodeScannerDialog(
-                                  lifecycleOwner = lifecycleOwner,
-                                  onDismiss = onCloseCamera,
-                                  onBarcodeDetected = onScanned,
-                                  continuous = true,
-                                  embedded = true
-                              )
-                          }"""
-          s = s[:insert_at] + camera_ui + s[insert_at:]
+              raise SystemExit('SaleDialog declaration not found')
+          sale_end = s.find('private fun money(', sale_start)
+          if sale_end < 0:
+              raise SystemExit('SaleDialog end not found')
+          sale = s[sale_start:sale_end]
+          if 'showCamera: Boolean' not in sale:
+              sale, n = re.subn(r'(onBarcodeConsumed: \\(\\) -> Unit,\\n\\s*)onDismiss: \\(\\) -> Unit,', r'\\1showCamera: Boolean,\\n    lifecycleOwner: LifecycleOwner,\\n    onCloseCamera: () -> Unit,\\n    onScanned: (String) -> Unit,\\n    onDismiss: () -> Unit,', sale, count=1)
+              if n != 1:
+                  raise SystemExit('SaleDialog parameter insertion failed')
+          col = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
+          if 'if (showCamera)' not in sale:
+              idx = sale.find(col)
+              if idx < 0:
+                  raise SystemExit('SaleDialog content column not found')
+              idx += len(col)
+              camera = '''
+                      if (showCamera) {
+                          BarcodeScannerDialog(
+                              lifecycleOwner = lifecycleOwner,
+                              onDismiss = onCloseCamera,
+                              onBarcodeDetected = onScanned,
+                              continuous = true,
+                              embedded = true
+                          )
+                      }'''
+              sale = sale[:idx] + camera + sale[idx:]
+          s = s[:sale_start] + sale + s[sale_end:]
 
-          s, n = re.subn(r'if \(showScanner\) \{', 'if (showScanner && !showSale) {', s, count=1)
+          s, n = re.subn(r'if \\(showScanner\\) \\{', 'if (showScanner && !showSale) {', s, count=1)
           if n != 1:
-              raise SystemExit('Top-level scanner visibility anchor missing')
+              raise SystemExit('Top-level scanner visibility guard not found')
 
-          call_anchor = """            onBarcodeConsumed = { saleScannedBarcode = "" },
-            onDismiss = { showSale = false; showScannerState = false; saleScannedBarcode = "" },"""
-          call_new = """            onBarcodeConsumed = { saleScannedBarcode = "" },
-            showCamera = showScannerState,
-            lifecycleOwner = this@MainActivity,
-            onCloseCamera = { showScannerState = false },
-            onScanned = { scanned -> saleScannedBarcode = scanned },
-            onDismiss = { showSale = false; showScannerState = false; saleScannedBarcode = "" },"""
+          call_anchor = 'onBarcodeConsumed = { saleScannedBarcode = "" },'
           if call_anchor not in s:
-              raise SystemExit('SaleDialog call callback anchor missing')
-          s = s.replace(call_anchor, call_new, 1)
+              raise SystemExit('SaleDialog barcode callback not found')
+          if 'showCamera = showScannerState' not in s:
+              s = s.replace(call_anchor, call_anchor + '''
+                      showCamera = showScannerState,
+                      lifecycleOwner = this@MainActivity,
+                      onCloseCamera = { showScannerState = false },
+                      onScanned = { scanned -> saleScannedBarcode = scanned },''', 1)
 
           if s.index('if (showCamera)') > s.index('Text("تعداد کالاها: " + cart.size'):
-              raise SystemExit('Camera must appear before the scanned-items list.')
+              raise SystemExit('Camera placement is not above scanned items')
           if 'height(145.dp)' not in s or 'embedded = true' not in s:
-              raise SystemExit('Compact embedded camera verification failed.')
+              raise SystemExit('Compact embedded camera verification failed')
           p.write_text(s)
           print('Verified: compact camera is embedded above the scanned-items list.')
           PY
