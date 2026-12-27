@@ -839,7 +839,9 @@ jobs:
           stat_start = s.find('\n@Composable private fun StatCard', dialog_start)
           if dialog_start < 0 or stat_start < 0:
               raise SystemExit('Could not locate scanner dialog boundaries')
-          scanner_dialog = s[dialog_start:stat_start]
+          scanner_dialog = s[dialog_start:stat_start].rstrip()
+          if scanner_dialog.endswith('}'):
+              scanner_dialog = scanner_dialog[:-1].rstrip()
           if 'if (embedded)' not in scanner_dialog:
               compact = '''    if (embedded) {
               Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
