@@ -810,6 +810,7 @@ jobs:
       - name: Move order scanner above scanned items
         working-directory: extracted/modiryar
         run: |
+          python3 - <<'PY'
           from pathlib import Path
           import re
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
@@ -925,6 +926,7 @@ jobs:
               raise SystemExit('Compact embedded camera verification failed.')
           p.write_text(s)
           print('Order cart: compact camera at top; scanned items displayed underneath.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
