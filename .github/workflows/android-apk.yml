@@ -941,57 +941,107 @@ jobs:
           p.write_text(s)
           print('Verified: latest scanned product is first; live total is pinned above final-sale button.')
           PY
-      - name: Make cart quantity controls prominent and free screen space
+      - name: Fix sales dialog layout and quantity controls
         working-directory: extracted/modiryar
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
+
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
           s = p.read_text()
-          # While the camera is open, hide redundant manual barcode entry and scan-launch controls.
-          old = '''                OutlinedTextField(value=barcode,onValueChange={barcode=it},modifier=Modifier.fillMaxWidth(),label={Text("بارکد کالا")},singleLine=true)
-                          OutlinedButton(onClick={
-                              val code=barcode.trim()
-                              if(code.isNotBlank()){barcode="";scope.launch{addCode(code)}}
-                          },enabled=barcode.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن بارکد واردشده")}
-                          Button(onClick=onScan,modifier=Modifier.fillMaxWidth()){
-                              Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(5.dp)); Text("اسکن پیوسته با دوربین")
-                          }'''
-          new = '''                if (!showCamera) {
-                    OutlinedTextField(value=barcode,onValueChange={barcode=it},modifier=Modifier.fillMaxWidth(),label={Text("بارکد کالا")},singleLine=true)
-                    OutlinedButton(onClick={
-                        val code=barcode.trim()
-                        if(code.isNotBlank()){barcode="";scope.launch{addCode(code)}}
-                    },enabled=barcode.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن بارکد واردشده")}
-                    Button(onClick=onScan,modifier=Modifier.fillMaxWidth()){
-                        Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(5.dp)); Text("اسکن پیوسته با دوربین")
-                    }
-                }'''
-          if old not in s:
-              raise SystemExit('Could not locate the three redundant manual scan controls; no APK built.')
-          s = s.replace(old,new,1)
-          old_row = '''                                Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
-                                Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    OutlinedButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=20.sp)}
-                                    Text(line.quantity.toString(),color=Color.White)
-                                    OutlinedButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=20.sp)}
-                                    Spacer(Modifier.weight(1f))
-                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
-                                }'''
-          new_row = '''                                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.weight(1f).height(44.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=25.sp,color=Color.White)}
-                                    Text(line.quantity.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                                    Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.weight(1f).height(44.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=25.sp,color=Color.White)}
-                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
-                                }
-                                Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
-                                Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)'''
-          if old_row not in s:
-              raise SystemExit('Could not locate exact cart row layout; no APK built.')
-          s = s.replace(old_row,new_row,1)
+          start = s.find('@Composable private fun SaleDialog(')
+          end = s.find('private fun money(', start)
+          if start < 0 or end < 0:
+              raise SystemExit('SaleDialog boundaries not found')
+          sale = s[start:end]
+
+          # While the camera is active, remove the redundant manual entry and scan-launch controls.
+          field = sale.find('                OutlinedTextField(value=barcode')
+          info = sale.find('                if(info.isNotBlank())', field)
+          if field < 0 or info < 0:
+              raise SystemExit('Manual barcode controls boundaries not found')
+          controls = sale[field:info]
+          if 'if (!showCamera)' not in sale:
+              indented = ''.join('    ' + line if line.strip() else line for line in controls.splitlines(True))
+              sale = sale[:field] + '                if (!showCamera) {\n' + indented + '                }\n' + sale[info:]
+
+          # Keep the whole dialog content scrollable so the cart controls cannot be clipped
+          # on shorter phone screens; the cart itself retains its own bounded scroll area.
+          sale = sale.replace(
+              '            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {',
+              '            Column(Modifier.fillMaxWidth().heightIn(max=500.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {',
+              1
+          )
+
+          # Find the actual quantity-control Row by its distinctive callback, then move it
+          # above the product name and enlarge its touch targets. Brace matching avoids
+          # fragile whole-row string matching and tolerates formatting changes.
+          row_anchor = 'Row(verticalAlignment=Alignment.CenterVertically) {'
+          row_start = sale.find(row_anchor, sale.find('Text(line.product.name'))
+          if row_start < 0:
+              raise SystemExit('Quantity controls row not found after product name')
+          brace = sale.find('{', row_start)
+          depth = 0
+          row_end = -1
+          for i in range(brace, len(sale)):
+              if sale[i] == '{':
+                  depth += 1
+              elif sale[i] == '}':
+                  depth -= 1
+                  if depth == 0:
+                      row_end = i + 1
+                      break
+          if row_end < 0:
+              raise SystemExit('Could not parse quantity controls row')
+          old_row = sale[row_start:row_end]
+          if 'cart[i]=line.copy(quantity=line.quantity-1)' not in old_row or 'cart[i]=line.copy(quantity=line.quantity+1)' not in old_row:
+              raise SystemExit('Located row does not contain both quantity actions')
+          new_row = '''Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp), modifier=Modifier.fillMaxWidth()) {
+                                      Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.weight(1f).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=26.sp,color=Color.White)}
+                                      Text(line.quantity.toString(),color=Color.White,fontSize=21.sp,fontWeight=FontWeight.Bold)
+                                      Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.weight(1f).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=26.sp,color=Color.White)}
+                                      TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
+                                  }'''
+          sale = sale[:row_start] + new_row + sale[row_end:]
+
+          # Place controls first in each product card so they are immediately visible.
+          row_start = sale.find('Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp)', sale.find('Text(line.product.name'))
+          name_start = sale.find('Text(line.product.name', row_start)
+          if row_start < 0 or name_start < 0:
+              raise SystemExit('Could not reposition controls above product name')
+          row_brace = sale.find('{', row_start)
+          depth = 0
+          row_end = -1
+          for i in range(row_brace, len(sale)):
+              if sale[i] == '{': depth += 1
+              elif sale[i] == '}':
+                  depth -= 1
+                  if depth == 0:
+                      row_end = i + 1
+                      break
+          if row_end < 0: raise SystemExit('Could not re-read quantity row')
+          row_text = sale[row_start:row_end]
+          sale = sale[:row_start] + sale[row_end:]
+          name_start = sale.find('Text(line.product.name')
+          if name_start < 0: raise SystemExit('Product name anchor disappeared')
+          sale = sale[:name_start] + row_text + '\n                                ' + sale[name_start:]
+
+          if 'if (!showCamera)' not in sale or 'heightIn(max=500.dp).verticalScroll' not in sale:
+              raise SystemExit('Dialog space/scroll verification failed')
+          if 'Button(onClick={if(line.quantity>1)' not in sale or 'Button(onClick={if(line.quantity<line.product.stock)' not in sale:
+              raise SystemExit('Large +/− controls verification failed')
+          if 'TextButton(onClick={cart.removeAt(i)})' not in sale:
+              raise SystemExit('Remove action was not preserved')
+          s = s[:start] + sale + s[end:]
+
+          # Make the embedded camera a little shorter to reserve more room for products.
+          s, n = re.subn(r'(AndroidView\(factory = \{ previewView \}, modifier = Modifier\.fillMaxWidth\(\)\.height\()115(\.dp\)\)', r'\g<1>100\g<2>', s, count=1)
+          if n != 1:
+              raise SystemExit('Embedded camera height anchor not found exactly once')
+
           p.write_text(s)
-          print('PASS: camera mode frees space; prominent +/− controls moved to top of each cart row.')
+          print('PASS: manual controls hidden during camera use; dialog scrolls; +/− are prominent and first in each row; delete retained; camera 100dp.')
           PY
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
