@@ -907,6 +907,40 @@ jobs:
           p.write_text(s)
           print('Verified: compact camera is embedded above the scanned-items list.')
           PY
+      - name: Pin sales total and show newest scanned item first
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+
+          old_add = 'cart.add(SaleCartLine(p,1))'
+          if s.count(old_add) != 1:
+              raise SystemExit(f'Expected one new-item insertion point; found {s.count(old_add)}')
+          s = s.replace(old_add, 'cart.add(0, SaleCartLine(p,1))', 1)
+
+          total_line = 'Text("جمع کل: "+money(total), color=Gold, fontSize=28.sp, fontWeight=FontWeight.ExtraBold, modifier=Modifier.fillMaxWidth())'
+          if s.count(total_line) != 1:
+              raise SystemExit(f'Expected one sales total in dialog body; found {s.count(total_line)}')
+          s = s.replace(total_line, '', 1)
+
+          old_confirm = 'confirmButton={TextButton(onClick={if(cart.isNotEmpty())onConfirm(cart.toList())},enabled=cart.isNotEmpty()){Text("ثبت نهایی فروش",color=Gold)}},'
+          new_confirm = '''confirmButton={Column(horizontalAlignment=Alignment.End) {
+                      Text("جمع کل: "+money(total), color=Gold, fontSize=28.sp, fontWeight=FontWeight.ExtraBold, modifier=Modifier.fillMaxWidth())
+                      TextButton(onClick={if(cart.isNotEmpty())onConfirm(cart.toList())},enabled=cart.isNotEmpty()){Text("ثبت نهایی فروش",color=Gold)}
+                  }},'''
+          if s.count(old_confirm) != 1:
+              raise SystemExit(f'Expected one final-sale button; found {s.count(old_confirm)}')
+          s = s.replace(old_confirm, new_confirm, 1)
+
+          if 'cart.add(0, SaleCartLine(p,1))' not in s or 'confirmButton={Column(horizontalAlignment=Alignment.End)' not in s:
+              raise SystemExit('Sales dialog verification failed')
+          if total_line in s:
+              raise SystemExit('Duplicate total remains in dialog body')
+          p.write_text(s)
+          print('Verified: latest scanned product is first; live total is pinned above final-sale button.')
+          PY
       - name: Build debug APK
         working-directory: extracted/modiryar
         run: gradle --no-daemon :app:assembleDebug
