@@ -956,59 +956,64 @@ jobs:
               raise SystemExit('SaleDialog boundaries not found')
           sale = s[start:end]
 
-          # Match the actual v0.72 row: quantity controls are TextButtons, not OutlinedButtons.
-          old_card = '''                            Column(Modifier.fillMaxWidth().padding(6.dp)) {
-                                Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
-                                Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
-                                Row(verticalAlignment=Alignment.CenterVertically) {
-                                    TextButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}){Text("−")}
-                                    Text(line.quantity.toString(),color=Color.White)
-                                    TextButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}){Text("+")}
-                                    Spacer(Modifier.weight(1f))
-                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
-                                }
-                            }'''
-          new_card = '''                            Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                                Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {
-                                    Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=25.sp)}
-                                    Text(line.quantity.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                                    Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=25.sp)}
-                                    Spacer(Modifier.weight(1f))
-                                    TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
-                                }
-                                Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
-                                Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
-                            }'''
-          if sale.count(old_card) != 1:
-              raise SystemExit(f'Expected the inspected TextButton product row exactly once; found {sale.count(old_card)}. No APK will be built.')
-          sale = sale.replace(old_card, new_card, 1)
+          # Locate the product-card Column by its structural indentation, not exact
+          # multiline formatting. The card's closing brace has the same indentation.
+          card_re = re.compile(
+              r'(?m)^(?P<indent>[ \\t]*)Column\\(Modifier\\.fillMaxWidth\\(\\)\\.padding\\(6\\.dp\\)\\) \\{\\n(?P<body>.*?)(?P=indent)\\}',
+              re.S
+          )
+          matches = list(card_re.finditer(sale))
+          valid = [m for m in matches if 'Text(line.product.name' in m.group('body')
+                   and 'Text(money(line.product.retailPrice)' in m.group('body')
+                   and 'Row(verticalAlignment=Alignment.CenterVertically)' in m.group('body')]
+          if len(valid) != 1:
+              raise SystemExit(f'Expected one structurally matched product card; found {len(valid)}')
+          m = valid[0]
+          i = m.group('indent')
+          lines = [
+              i + 'Column(Modifier.fillMaxWidth().padding(6.dp), verticalArrangement=Arrangement.spacedBy(5.dp)) {',
+              i + '    Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {',
+              i + '        Button(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=25.sp)}',
+              i + '        Text(line.quantity.toString(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)',
+              i + '        Button(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(58.dp).height(46.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=25.sp)}',
+              i + '        Spacer(Modifier.weight(1f))',
+              i + '        TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}',
+              i + '    }',
+              i + '    Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)',
+              i + '    Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)',
+              i + '}'
+          ]
+          sale = sale[:m.start()] + '\\n'.join(lines) + sale[m.end():]
 
-          # Make the dialog body scrollable so the controls remain reachable on a phone screen.
-          old_column = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
-          new_column = 'Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {'
-          if sale.count(old_column) == 1:
-              sale = sale.replace(old_column, new_column, 1)
-          elif new_column not in sale:
-              raise SystemExit('Could not safely identify the sales dialog content column')
+          old_col = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
+          new_col = 'Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {'
+          if old_col in sale:
+              sale = sale.replace(old_col, new_col, 1)
+          elif new_col not in sale:
+              raise SystemExit('Could not identify sales dialog content column')
 
           s = s[:start] + sale + s[end:]
-          s, n = re.subn(r'(AndroidView\(factory = \{ previewView \}, modifier = Modifier\.fillMaxWidth\(\)\.height\()115(\.dp\)\)', r'\g<1>100\g<2>', s, count=1)
-          if n != 1 and 'height(100.dp)' not in s:
-              raise SystemExit('Could not reduce embedded camera height to 100dp')
+          s, camera_count = re.subn(
+              r'(AndroidView\\(factory = \\{ previewView \\}, modifier = Modifier\\.fillMaxWidth\\(\\)\\.height\\()115(\\.dp\\)\\)',
+              r'\\g<1>100\\g<2>', s, count=1
+          )
+          if camera_count != 1 and 'height(100.dp)' not in s:
+              raise SystemExit('Could not reduce embedded camera height')
 
+          sale = s[s.find('@Composable private fun SaleDialog('):s.find('private fun money(', s.find('@Composable private fun SaleDialog('))]
           checks = {
-              'large minus control before product name': 'Button(onClick={if(line.quantity>1)' in sale and sale.index('Text("−",fontSize=25.sp)') < sale.index('Text(line.product.name'),
-              'large plus control before product name': 'Button(onClick={if(line.quantity<line.product.stock)' in sale and sale.index('Text("+",fontSize=25.sp)') < sale.index('Text(line.product.name'),
+              'large minus control above product name': 'Button(onClick={if(line.quantity>1)' in sale and sale.index('Text("−",fontSize=25.sp)') < sale.index('Text(line.product.name'),
+              'large plus control above product name': 'Button(onClick={if(line.quantity<line.product.stock)' in sale and sale.index('Text("+",fontSize=25.sp)') < sale.index('Text(line.product.name'),
               'delete action preserved': 'TextButton(onClick={cart.removeAt(i)})' in sale,
               'scrollable sale dialog': 'verticalScroll(rememberScrollState())' in sale,
-              'compact camera preview': 'height(100.dp)' in s,
+              'compact camera preview': 'height(100.dp)' in s
           }
           for label, ok in checks.items():
               print(('PASS' if ok else 'FAIL') + ': ' + label)
           if not all(checks.values()):
               raise SystemExit('Sales dialog source verification failed.')
           p.write_text(s)
-          print('Sales quantity controls updated using the actual TextButton source structure.')
+          print('Quantity controls repositioned with robust structural matching.')
           PY
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
