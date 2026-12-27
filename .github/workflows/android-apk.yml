@@ -852,6 +852,7 @@ jobs:
               }
           } else {
           ''' + scanner_dialog + '''          }
+              }
           '''
               s = s[:dialog_start] + compact + s[stat_start:]
 
