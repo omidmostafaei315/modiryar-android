@@ -846,7 +846,7 @@ jobs:
               compact = '''    if (embedded) {
               Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                   Text("دوربین اسکن بارکد", color = Gold, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                  AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(145.dp))
+                  AndroidView(factory = { previewView }, modifier = Modifier.fillMaxWidth().height(115.dp))
                   Text("هر بار اسکن، کالا به فهرست زیر اضافه می‌شود.", color = Color.LightGray, fontSize = 10.sp)
                   TextButton(onClick = onDismiss) { Text("بستن دوربین", color = Gold) }
               }
@@ -902,7 +902,7 @@ jobs:
 
           if s.index('if (showCamera)') > s.index('Text("تعداد کالاها: " + cart.size'):
               raise SystemExit('Camera placement is not above scanned items')
-          if 'height(145.dp)' not in s or 'embedded = true' not in s:
+          if 'height(115.dp)' not in s or 'embedded = true' not in s:
               raise SystemExit('Compact embedded camera verification failed')
           p.write_text(s)
           print('Verified: compact camera is embedded above the scanned-items list.')
