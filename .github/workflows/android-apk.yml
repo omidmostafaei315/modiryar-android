@@ -538,6 +538,19 @@ jobs:
           p.write_text(s)
           print('Cart patch applied successfully.')
           PY
+      - name: Capture actual sales dialog source after cart transformation
+        working-directory: extracted/modiryar
+        run: |
+          mkdir -p ../post-cart-source
+          cp app/src/main/java/com/mostafaei/modiryar/MainActivity.kt ../post-cart-source/MainActivity.kt
+          echo '--- SaleDialog and scanner declarations ---'
+          grep -n -E 'SaleDialog|BarcodeScannerDialog|onBarcodeDetected|continuous: Boolean|showScanner' app/src/main/java/com/mostafaei/modiryar/MainActivity.kt | head -100
+      - name: Upload post-cart source for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalaplus-post-cart-source
+          path: extracted/post-cart-source/MainActivity.kt
+          if-no-files-found: error
       - name: Add low-stock warning list (threshold 3)
         working-directory: extracted/modiryar
         run: |
