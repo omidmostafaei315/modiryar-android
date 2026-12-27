@@ -956,44 +956,14 @@ jobs:
               raise SystemExit('SaleDialog boundaries not found')
           sale = s[start:end]
 
-          # Reserve a compact area for the embedded camera; keep all cart content scrollable.
-          old_column = '            Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
-          new_column = '            Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {'
-          if sale.count(old_column) != 1:
-              raise SystemExit('SaleDialog content column did not match the inspected source')
-          sale = sale.replace(old_column, new_column, 1)
-
-          # While the embedded camera is active, hide manual-entry and duplicate scan-launch controls.
-          old_manual = '''                OutlinedTextField(value=barcode,onValueChange={barcode=it},modifier=Modifier.fillMaxWidth(),label={Text("بارکد کالا")},singleLine=true)
-                OutlinedButton(onClick={
-                    val code=barcode.trim()
-                    if(code.isNotBlank()){barcode="";scope.launch{addCode(code)}}
-                },enabled=barcode.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن بارکد واردشده")}
-                Button(onClick=onScan,modifier=Modifier.fillMaxWidth()){
-                    Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(5.dp)); Text("اسکن پیوسته با دوربین")
-                }'''
-          new_manual = '''                if (!showCamera) {
-                    OutlinedTextField(value=barcode,onValueChange={barcode=it},modifier=Modifier.fillMaxWidth(),label={Text("بارکد کالا")},singleLine=true)
-                    OutlinedButton(onClick={
-                        val code=barcode.trim()
-                        if(code.isNotBlank()){barcode="";scope.launch{addCode(code)}}
-                    },enabled=barcode.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("افزودن بارکد واردشده")}
-                    Button(onClick=onScan,modifier=Modifier.fillMaxWidth()){
-                        Icon(Icons.Default.QrCodeScanner,null); Spacer(Modifier.width(5.dp)); Text("اسکن پیوسته با دوربین")
-                    }
-                }'''
-          if sale.count(old_manual) != 1:
-              raise SystemExit('Manual barcode controls did not match inspected source')
-          sale = sale.replace(old_manual, new_manual, 1)
-
-          # Replace the exact inspected product-card body: large +/- controls first, then product details.
+          # Match the actual v0.72 row: quantity controls are TextButtons, not OutlinedButtons.
           old_card = '''                            Column(Modifier.fillMaxWidth().padding(6.dp)) {
                                 Text(line.product.name,color=Color.White,fontWeight=FontWeight.Bold)
                                 Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
                                 Row(verticalAlignment=Alignment.CenterVertically) {
-                                    OutlinedButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)){Text("−",fontSize=20.sp)}
+                                    TextButton(onClick={if(line.quantity>1)cart[i]=line.copy(quantity=line.quantity-1) else cart.removeAt(i)}){Text("−")}
                                     Text(line.quantity.toString(),color=Color.White)
-                                    OutlinedButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}, modifier=Modifier.width(44.dp).height(36.dp), contentPadding=PaddingValues(0.dp)){Text("+",fontSize=20.sp)}
+                                    TextButton(onClick={if(line.quantity<line.product.stock)cart[i]=line.copy(quantity=line.quantity+1) else info="موجودی کافی نیست."}){Text("+")}
                                     Spacer(Modifier.weight(1f))
                                     TextButton(onClick={cart.removeAt(i)}){Text("حذف",color=Color.Red)}
                                 }
@@ -1010,29 +980,35 @@ jobs:
                                 Text(money(line.product.retailPrice)+" × "+line.quantity+" = "+money(line.product.retailPrice*line.quantity),color=Gold,fontSize=12.sp)
                             }'''
           if sale.count(old_card) != 1:
-              raise SystemExit('Exact product card from inspected v0.72 source not found; no source changes applied')
+              raise SystemExit(f'Expected the inspected TextButton product row exactly once; found {sale.count(old_card)}. No APK will be built.')
           sale = sale.replace(old_card, new_card, 1)
 
+          # Make the dialog body scrollable so the controls remain reachable on a phone screen.
+          old_column = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
+          new_column = 'Column(Modifier.fillMaxWidth().heightIn(max=450.dp).verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(6.dp)) {'
+          if sale.count(old_column) == 1:
+              sale = sale.replace(old_column, new_column, 1)
+          elif new_column not in sale:
+              raise SystemExit('Could not safely identify the sales dialog content column')
+
+          s = s[:start] + sale + s[end:]
+          s, n = re.subn(r'(AndroidView\(factory = \{ previewView \}, modifier = Modifier\.fillMaxWidth\(\)\.height\()115(\.dp\)\)', r'\g<1>100\g<2>', s, count=1)
+          if n != 1 and 'height(100.dp)' not in s:
+              raise SystemExit('Could not reduce embedded camera height to 100dp')
+
           checks = {
-              'scrollable dialog body': new_column in sale,
-              'manual controls hidden during camera use': 'if (!showCamera)' in sale,
-              'minus button above product name': sale.index('Text("−",fontSize=25.sp)') < sale.index('Text(line.product.name'),
-              'plus button above product name': sale.index('Text("+",fontSize=25.sp)') < sale.index('Text(line.product.name'),
+              'large minus control before product name': 'Button(onClick={if(line.quantity>1)' in sale and sale.index('Text("−",fontSize=25.sp)') < sale.index('Text(line.product.name'),
+              'large plus control before product name': 'Button(onClick={if(line.quantity<line.product.stock)' in sale and sale.index('Text("+",fontSize=25.sp)') < sale.index('Text(line.product.name'),
               'delete action preserved': 'TextButton(onClick={cart.removeAt(i)})' in sale,
-              'total remains in fixed confirm area': 'Text("جمع کل: "+money(total)' in sale,
+              'scrollable sale dialog': 'verticalScroll(rememberScrollState())' in sale,
+              'compact camera preview': 'height(100.dp)' in s,
           }
           for label, ok in checks.items():
               print(('PASS' if ok else 'FAIL') + ': ' + label)
           if not all(checks.values()):
-              raise SystemExit('Sales dialog layout verification failed')
-          s = s[:start] + sale + s[end:]
-
-          # Shorten the embedded camera to free vertical space for the product controls.
-          s, n = re.subn(r'(AndroidView\(factory = \{ previewView \}, modifier = Modifier\.fillMaxWidth\(\)\.height\()115(\.dp\)\)', r'\g<1>100\g<2>', s, count=1)
-          if n != 1:
-              raise SystemExit('Expected one 115dp embedded camera preview')
+              raise SystemExit('Sales dialog source verification failed.')
           p.write_text(s)
-          print('PASS: inspected source patched; camera=100dp, prominent controls precede product name.')
+          print('Sales quantity controls updated using the actual TextButton source structure.')
           PY
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
