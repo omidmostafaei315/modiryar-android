@@ -829,15 +829,14 @@ jobs:
           p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
           s = p.read_text()
 
-          # Keep the existing standalone scanner for product registration, but allow
-          # the same camera preview to render inline inside the sales dialog.
+          # Add an embedded mode while preserving the standalone scanner dialog.
           if 'embedded: Boolean = false' not in s:
-              s, n = re.subn(r'(continuous: Boolean = false,?\\n\\s*)\\) \\{', r'\\1embedded: Boolean = false\\n) {', s, count=1)
+              s, n = re.subn(r'(continuous: Boolean = false,?\n\s*)\) \{', r'\1embedded: Boolean = false\n) {', s, count=1)
               if n != 1:
                   raise SystemExit('Could not extend scanner parameters safely')
 
           dialog_start = s.find('    Dialog(onDismissRequest = onDismiss) {')
-          stat_start = s.find('\\n@Composable private fun StatCard', dialog_start)
+          stat_start = s.find('\n@Composable private fun StatCard', dialog_start)
           if dialog_start < 0 or stat_start < 0:
               raise SystemExit('Could not locate scanner dialog boundaries')
           scanner_dialog = s[dialog_start:stat_start]
@@ -854,7 +853,6 @@ jobs:
           '''
               s = s[:dialog_start] + compact + s[stat_start:]
 
-          # Pass camera state and lifecycle to the sales dialog.
           sale_start = s.find('@Composable private fun SaleDialog(')
           if sale_start < 0:
               raise SystemExit('SaleDialog declaration not found')
@@ -863,7 +861,7 @@ jobs:
               raise SystemExit('SaleDialog end not found')
           sale = s[sale_start:sale_end]
           if 'showCamera: Boolean' not in sale:
-              sale, n = re.subn(r'(onBarcodeConsumed: \\(\\) -> Unit,\\n\\s*)onDismiss: \\(\\) -> Unit,', r'\\1showCamera: Boolean,\\n    lifecycleOwner: LifecycleOwner,\\n    onCloseCamera: () -> Unit,\\n    onScanned: (String) -> Unit,\\n    onDismiss: () -> Unit,', sale, count=1)
+              sale, n = re.subn(r'(onBarcodeConsumed: \(\) -> Unit,\n\s*)onDismiss: \(\) -> Unit,', r'\1showCamera: Boolean,\n    lifecycleOwner: LifecycleOwner,\n    onCloseCamera: () -> Unit,\n    onScanned: (String) -> Unit,\n    onDismiss: () -> Unit,', sale, count=1)
               if n != 1:
                   raise SystemExit('SaleDialog parameter insertion failed')
           col = 'Column(verticalArrangement=Arrangement.spacedBy(6.dp)) {'
@@ -885,7 +883,7 @@ jobs:
               sale = sale[:idx] + camera + sale[idx:]
           s = s[:sale_start] + sale + s[sale_end:]
 
-          s, n = re.subn(r'if \\(showScanner\\) \\{', 'if (showScanner && !showSale) {', s, count=1)
+          s, n = re.subn(r'if \(showScanner\) \{', 'if (showScanner && !showSale) {', s, count=1)
           if n != 1:
               raise SystemExit('Top-level scanner visibility guard not found')
 
