@@ -831,7 +831,7 @@ jobs:
 
           # Add an embedded mode while preserving the standalone scanner dialog.
           if 'embedded: Boolean = false' not in s:
-              s, n = re.subn(r'(continuous: Boolean = false,?\n\s*)\) \{', r'\1embedded: Boolean = false\n) {', s, count=1)
+              s, n = re.subn(r'(continuous: Boolean = false),?\n\s*\) \{', r'\1,\n    embedded: Boolean = false\n) {', s, count=1)
               if n != 1:
                   raise SystemExit('Could not extend scanner parameters safely')
 
