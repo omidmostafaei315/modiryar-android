@@ -1264,8 +1264,9 @@ jobs:
           s = s.replace('            val allSales by db.sales().observeAll().collectAsState(initial = emptyList())',
                         '            val allSales by db.sales().observeAll().collectAsState(initial = emptyList())\n            val invoiceGroups = remember(allSales) { allSales.groupBy { if (it.invoiceId == 0L) it.id else it.invoiceId }.values.toList() }', 1)
           hs = s.find('                if (showHistory) {')
-          he = s.find('                if (showScanner) {')
-          if he < 0: raise SystemExit('Sales scanner UI insertion point not found')
+          scanner_match = re.search(r'                if \(showScanner(?: && !showSale)?\) \{', s)
+          he = scanner_match.start() if scanner_match else -1
+          if he < 0: raise SystemExit('Sales scanner UI insertion point not found (showScanner block variants checked)')
           history = '''                if (showHistory) {
                       AlertDialog(
                           onDismissRequest = { showHistory = false },
