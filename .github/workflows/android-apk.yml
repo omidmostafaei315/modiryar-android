@@ -1176,7 +1176,7 @@ jobs:
           checks = {
               'compact camera preview': 'height(100.dp)' in src,
               'embedded camera in sales dialog': 'embedded = true' in src and 'if (showCamera)' in src,
-              'newest scanned item first': 'cart.add(0, SaleCartLine(p,1))' in src,
+              'newest scanned item first': 'cart.add(0, SaleCartLine(available, 1))' in src,
               'pinned total above final sale action': 'confirmButton={Column(horizontalAlignment=Alignment.End)' in src and 'Text("جمع کل: "+money(total)' in src,
               'prominent minus control': 'Button(onClick={if(line.quantity>1)' in src,
               'prominent plus control': 'Button(onClick={if(line.quantity<line.product.stock)' in src,
