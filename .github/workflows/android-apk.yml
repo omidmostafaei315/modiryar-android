@@ -1197,10 +1197,10 @@ jobs:
           s = p.read_text()
           s = s.replace('private var invoiceToExport: Sale? = null', 'private var invoiceToExport: List<Sale>? = null', 1)
           s = s.replace('''        val sale = invoiceToExport
-        if (uri != null && sale != null) writeInvoice(uri, sale)
-        invoiceToExport = null''', '''        val invoice = invoiceToExport
-        if (uri != null && !invoice.isNullOrEmpty()) writeInvoice(uri, invoice)
-        invoiceToExport = null''', 1)
+                  if (uri != null && sale != null) writeInvoice(uri, sale)
+                  invoiceToExport = null''', '''        val invoice = invoiceToExport
+                  if (uri != null && !invoice.isNullOrEmpty()) writeInvoice(uri, invoice)
+                  invoiceToExport = null''', 1)
 
           start = s.find('    private fun writeInvoice(uri: Uri, sale: Sale) {')
           end = s.find('\n    private fun JSONArray.toProducts()', start)
@@ -1239,8 +1239,8 @@ jobs:
           } catch (_: Exception) {
               android.widget.Toast.makeText(this, "ساخت فاکتور ناموفق بود.", android.widget.Toast.LENGTH_LONG).show()
           }
-      }
-      '''
+              }
+          '''
           s = s[:start] + writer + s[end:]
 
           old_to_sales = 'Sale(o.getLong("id"), o.getLong("productId"), o.getString("barcode"), o.getString("productName"), o.getInt("quantity"), o.getLong("unitPrice"), o.getLong("unitCost"), o.getLong("total"), o.getLong("profit"), o.getLong("soldAt"))'
@@ -1305,7 +1305,7 @@ jobs:
                       )
                   }
 
-      '''
+          '''
           s = s[:hs] + history + s[he:]
           p.write_text(s)
 
