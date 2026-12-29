@@ -1264,7 +1264,7 @@ jobs:
           s = s.replace('            val allSales by db.sales().observeAll().collectAsState(initial = emptyList())',
                         '            val allSales by db.sales().observeAll().collectAsState(initial = emptyList())\n            val invoiceGroups = remember(allSales) { allSales.groupBy { if (it.invoiceId == 0L) it.id else it.invoiceId }.values.toList() }', 1)
           hs = s.find('                if (showHistory) {')
-          he = s.find('                if (showDailyReport) {', hs)
+          he = s.find('                if (showScanner) {', hs)
           if hs < 0 or he < 0: raise SystemExit('Sales history UI boundaries not found')
           history = '''                if (showHistory) {
                       AlertDialog(
