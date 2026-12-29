@@ -1168,6 +1168,8 @@ jobs:
 
           dbp = Path('app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt')
           db = dbp.read_text()
+          db = db.replace('@Entity(tableName = "sales", indices = [Index(value = ["soldAt"]), Index(value = ["productId"])])',
+                          '@Entity(tableName = "sales", indices = [Index(value = ["soldAt"]), Index(value = ["productId"]), Index(value = ["invoiceId"])])', 1)
           if 'val invoiceId: Long = 0' not in db:
               db = db.replace('    val soldAt: Long = System.currentTimeMillis()\n)', '    val soldAt: Long = System.currentTimeMillis(),\n    val invoiceId: Long = 0\n)', 1)
           db = db.replace('@Database(entities = [Product::class, Sale::class], version = 4, exportSchema = false)',
@@ -1349,12 +1351,12 @@ jobs:
               raise SystemExit('Final UI source verification failed; APK must not be built.')
           Path('../kalaplus-final-source').mkdir(exist_ok=True)
           Path('../kalaplus-final-source/MainActivity.kt').write_text(src)
-          print('Verified build identity: versionCode 75, versionName 0.75')
+          print('Verified build identity: versionCode 76, versionName 0.76')
           PY
       - name: Upload final source verification
         uses: actions/upload-artifact@v4
         with:
-          name: kalaplus-final-source-v75
+          name: kalaplus-final-source-v76
           path: extracted/kalaplus-final-source/
           if-no-files-found: error
       - name: Build debug APK
