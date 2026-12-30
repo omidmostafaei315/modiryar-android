@@ -107,7 +107,7 @@ if "paymentInvoiceId = deleted.invoiceId" not in s:
                                                 }
 """
     if marker not in s: raise SystemExit("Deleted invoice customer-card anchor missing")
-    s = s.replace(marker, extra + "\\n" + marker, 1)
+    s = s.replace(marker, extra + "\n" + marker, 1)
 old_payment = """                    val alreadyPaid = allPayments.filter { it.invoiceId == paymentInvoiceId }.sumOf { it.amount }
                     val remaining = ((targetInvoice?.sumOf { it.total } ?: 0L) - alreadyPaid).coerceAtLeast(0)"""
 new_payment = """                    val retainedInvoice = deletedInvoices.firstOrNull { it.invoiceId == paymentInvoiceId }
