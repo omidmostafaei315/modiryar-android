@@ -66,12 +66,22 @@ if old in s:
     s=s.replace(old,old+' + deletedInvoices.filter { it.customerId == customer.id }.sumOf { item -> (item.total - allPayments.filter { it.invoiceId == item.invoiceId }.sumOf { it.amount }).coerceAtLeast(0) }',1)
 elif "deletedInvoices.filter { it.customerId == customer.id }" not in s:
     raise SystemExit("Customer debt calculation missing")
-# Match the PDF action by its stable visible label; indentation varies across generated source revisions.
-pdf_line = '}) { Text("ذخیره PDF", color = Gold) }'
-if pdf_line in s:
-    s = s.replace(pdf_line, pdf_line + '\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }', 1)
-elif 'Text("حذف دائمی", color = Color.Red)' not in s:
-    raise SystemExit("Invoice PDF action anchor missing")
+# Place a compact delete action inside the expanded invoice details, not on the collapsed invoice row.
+delete_button = 'TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف", color = Color.Red) }'
+if delete_button not in s:
+    lines = s.splitlines()
+    loop_idx = next((i for i, line in enumerate(lines) if 'invoiceLines.forEach { item ->' in line), -1)
+    price_idx = next((i for i, line in enumerate(lines) if 'money(item.unitPrice)' in line and i > loop_idx), -1)
+    if loop_idx < 0 or price_idx < 0:
+        raise SystemExit("Expanded invoice details item block missing")
+    loop_indent = len(lines[loop_idx]) - len(lines[loop_idx].lstrip())
+    close_idx = next((i for i in range(price_idx + 1, len(lines)) if lines[i].strip() == '}' and len(lines[i]) - len(lines[i].lstrip()) == loop_indent), -1)
+    if close_idx < 0:
+        raise SystemExit("Expanded invoice details closing anchor missing")
+    lines.insert(close_idx + 1, ' ' * loop_indent + delete_button)
+    s = '\n'.join(lines) + ('\n' if s.endswith('\n') else '')
+elif 'Text("حذف دائمی", color = Color.Red)' in s:
+    s = s.replace('Text("حذف دائمی", color = Color.Red)', 'Text("حذف", color = Color.Red)')
 if "if (deleteInvoiceCandidate != null)" not in s:
     dialog="""                if (deleteInvoiceCandidate != null) {
                     val selectedInvoice = deleteInvoiceCandidate!!
