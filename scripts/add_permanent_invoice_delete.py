@@ -45,7 +45,7 @@ if mn not in chain.group(1):
     args=chain.group(1).strip()
     d=d[:chain.start(1)]+args+", "+mn+d[chain.end(1):]
 if "suspend fun deleteInvoice(invoiceId: Long)" not in d:
-    d=d.replace('    @Query("DELETE FROM sales") suspend fun deleteAll()','    @Query("DELETE FROM sales") suspend fun deleteAll()\n    @Query("DELETE FROM sales WHERE invoiceId = :invoiceId") suspend fun deleteInvoice(invoiceId: Long)',1)
+    d=d.replace('    @Query("DELETE FROM sales") suspend fun deleteAll()','    @Query("DELETE FROM sales") suspend fun deleteAll()\n    @Query("DELETE FROM sales WHERE invoiceId = :invoiceId OR (invoiceId = 0 AND id = :invoiceId)") suspend fun deleteInvoice(invoiceId: Long)',1)
 dbp.write_text(d)
 
 if "var deleteInvoiceCandidate" not in s:
@@ -89,6 +89,39 @@ if "if (deleteInvoiceCandidate != null)" not in s:
     anchor='                if (showHistory) {'
     if anchor not in s: raise SystemExit("History dialog anchor missing")
     s=s.replace(anchor,dialog+anchor,1)
+# Preserve payment access for customer invoices after their sales-history rows are deleted.
+if "paymentInvoiceId = deleted.invoiceId" not in s:
+    marker = "                                                if (customerDebt == 0L) {"
+    extra = """                                                deletedInvoices.filter { it.customerId == customer.id }.forEach { deleted ->
+                                                    val paid = allPayments.filter { it.invoiceId == deleted.invoiceId }.sumOf { it.amount }
+                                                    val balance = (deleted.total - paid).coerceAtLeast(0)
+                                                    Text("فاکتور حذف‌شده ${deleted.invoiceId}  •  مانده: ${money(balance)}", color = Color.White, fontSize = 12.sp)
+                                                    allPayments.filter { it.invoiceId == deleted.invoiceId }.sortedByDescending { it.paidAt }.forEach { payment ->
+                                                        Text("پرداخت: ${money(payment.amount)}  •  ${SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault()).format(Date(payment.paidAt))}", color = Color.LightGray, fontSize = 11.sp)
+                                                    }
+                                                    if (balance > 0) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        TextButton(onClick = { paymentInvoiceId = deleted.invoiceId; paymentAmount = "" }) { Text("پرداخت بخشی", color = Gold) }
+                                                        TextButton(onClick = { paymentInvoiceId = deleted.invoiceId; paymentAmount = balance.toString() }) { Text("تسویه کامل", color = Gold) }
+                                                    } else Text("فاکتور حذف‌شده ${deleted.invoiceId}  •  تسویه شده", color = Color.LightGray, fontSize = 12.sp)
+                                                }
+"""
+    if marker not in s: raise SystemExit("Deleted invoice customer-card anchor missing")
+    s = s.replace(marker, extra + "\\n" + marker, 1)
+old_payment = """                    val alreadyPaid = allPayments.filter { it.invoiceId == paymentInvoiceId }.sumOf { it.amount }
+                    val remaining = ((targetInvoice?.sumOf { it.total } ?: 0L) - alreadyPaid).coerceAtLeast(0)"""
+new_payment = """                    val retainedInvoice = deletedInvoices.firstOrNull { it.invoiceId == paymentInvoiceId }
+                    val invoiceTotal = targetInvoice?.sumOf { it.total } ?: retainedInvoice?.total ?: 0L
+                    val alreadyPaid = allPayments.filter { it.invoiceId == paymentInvoiceId }.sumOf { it.amount }
+                    val remaining = (invoiceTotal - alreadyPaid).coerceAtLeast(0)"""
+if old_payment in s: s = s.replace(old_payment, new_payment, 1)
+elif "val retainedInvoice = deletedInvoices.firstOrNull" not in s: raise SystemExit("Retained invoice payment balance anchor missing")
+old_customer = """                            val invoice = targetInvoice?.firstOrNull()
+                            val customerId = invoice?.customerId"""
+new_customer = """                            val invoice = targetInvoice?.firstOrNull()
+                            val customerId = invoice?.customerId ?: retainedInvoice?.customerId"""
+if old_customer in s: s = s.replace(old_customer, new_customer, 1)
+elif "retainedInvoice?.customerId" not in s: raise SystemExit("Retained invoice payment customer anchor missing")
+
 mp.write_text(s)
 checks={
 "Room ledger entity":"data class DeletedInvoice" in d,
