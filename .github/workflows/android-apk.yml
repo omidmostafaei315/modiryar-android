@@ -1346,6 +1346,8 @@ jobs:
             extracted/modiryar/app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
             extracted/modiryar/app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt
           if-no-files-found: error
+      - name: Add customer account credit items and invoice details
+        run: python3 scripts/add_customer_invoice_items.py
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
         run: |
