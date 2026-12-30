@@ -1348,6 +1348,8 @@ jobs:
           if-no-files-found: error
       - name: Add customer account credit items and invoice details
         run: python3 scripts/add_customer_invoice_items.py
+      - name: Keep one continuing credit invoice per customer
+        run: python3 scripts/append_customer_invoice.py
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
         run: |
