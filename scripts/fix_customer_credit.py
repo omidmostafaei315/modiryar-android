@@ -7,14 +7,14 @@ s = main.read_text()
 d = db.read_text()
 
 # Archive customer accounts without deleting rows, preserving invoice/payment history.
-m = re.search(r"interface\\s+CustomerDao\\s*\\{", d)
+m = re.search(r"interface\s+CustomerDao\s*\{", d)
 if not m:
     raise SystemExit("CustomerDao interface not found")
 if "archiveById" not in d:
-    end = d.find("\\n}", m.end())
+    end = d.find("\n}", m.end())
     if end < 0:
         raise SystemExit("CustomerDao closing brace not found")
-    method = """\\n    @Query("UPDATE customers SET name = '__ARCHIVED__:' || name WHERE id = :id AND substr(name, 1, 13) != '__ARCHIVED__:'") suspend fun archiveById(id: Long): Int\\n"""
+    method = """\n    @Query("UPDATE customers SET name = '__ARCHIVED__:' || name WHERE id = :id AND substr(name, 1, 13) != '__ARCHIVED__:'") suspend fun archiveById(id: Long): Int\n"""
     d = d[:end] + method + d[end:]
     db.write_text(d)
 
@@ -26,11 +26,11 @@ def replace_once(old, new, label):
 
 replace_once(
     '            var paymentAmount by remember { mutableStateOf("") }',
-    '            var paymentAmount by remember { mutableStateOf("") }\\n            var deleteCustomerCandidate by remember { mutableStateOf<Customer?>(null) }',
+    '            var paymentAmount by remember { mutableStateOf("") }\n            var deleteCustomerCandidate by remember { mutableStateOf<Customer?>(null) }',
     "payment state")
 replace_once(
     '            val allCustomers by db.customers().observeAll().collectAsState(initial = emptyList())',
-    '            val allCustomers by db.customers().observeAll().collectAsState(initial = emptyList())\\n            val activeCustomers = allCustomers.filterNot { it.name.startsWith("__ARCHIVED__:") }',
+    '            val allCustomers by db.customers().observeAll().collectAsState(initial = emptyList())\n            val activeCustomers = allCustomers.filterNot { it.name.startsWith("__ARCHIVED__:") }',
     "active customer list")
 replace_once('if (allCustomers.isEmpty()) Text("هنوز مشتری ثبت نشده است.")',
              'if (activeCustomers.isEmpty()) Text("هنوز مشتری ثبت نشده است.")', "empty customers")
@@ -39,10 +39,9 @@ replace_once('items(allCustomers, key = { it.id }) { customer ->',
 replace_once('allCustomers.none { it.name.equals(cleanName, true) }',
              'activeCustomers.none { it.name.equals(cleanName, true) }', "duplicate check")
 replace_once('customers = allCustomers,', 'customers = activeCustomers,', "sales selector")
-replace_once(
-    'Text("مشتری: ${invoiceCustomer?.name ?: "مشتری حذف‌شده"}  •  پرداخت: ${money(paid)}  •  مانده: ${money((invoiceLines.sumOf { it.total } - paid).coerceAtLeast(0))}", color = Gold, fontSize = 12.sp)',
-    'Text("مشتری: ${invoiceCustomer?.name?.removePrefix("__ARCHIVED__:") ?: "مشتری حذف‌شده"}  •  پرداخت: ${money(paid)}  •  مانده: ${money((invoiceLines.sumOf { it.total } - paid).coerceAtLeast(0))}", color = Gold, fontSize = 12.sp)',
-    "invoice customer name")
+replace_once('invoiceCustomer?.name ?: "مشتری حذف‌شده"',
+             'invoiceCustomer?.name?.removePrefix("__ARCHIVED__:") ?: "مشتری حذف‌شده"',
+             "invoice customer name")
 
 old = '                                                        TextButton(onClick = { paymentInvoiceId = invoiceId; paymentAmount = balance.toString() }) { Text("ثبت دریافت وجه", color = Gold) }'
 new = '''                                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
