@@ -1,0 +1,104 @@
+from pathlib import Path
+import re
+root=Path("extracted/modiryar/app/src/main/java/com/mostafaei/modiryar")
+dbp=root/"data/StoreDb.kt"; mp=root/"MainActivity.kt"
+d=dbp.read_text(); s=mp.read_text()
+if "data class DeletedInvoice" not in d:
+    entity="""@Entity(tableName = "deleted_invoice_balances")
+data class DeletedInvoice(
+    @PrimaryKey val invoiceId: Long,
+    val customerId: Long,
+    val total: Long,
+    val profit: Long,
+    val soldAt: Long
+)
+@Dao
+interface DeletedInvoiceDao {
+    @Query("SELECT * FROM deleted_invoice_balances ORDER BY soldAt DESC")
+    fun observeAll(): Flow<List<DeletedInvoice>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(item: DeletedInvoice)
+}
+"""
+    d=d.replace("@Database(",entity+"\n@Database(",1)
+m=re.search(r'@Database\(entities = \[(.*?)\], version = (\d+), exportSchema = false\)',d,re.S)
+if not m: raise SystemExit("Room database declaration missing")
+ents=m.group(1); oldv=int(m.group(2)); newv=oldv+1
+if "DeletedInvoice::class" not in ents:
+    d=d[:m.start(1)]+ents.rstrip()+", DeletedInvoice::class"+d[m.end(1):]
+m=re.search(r'@Database\(entities = \[(.*?)\], version = (\d+), exportSchema = false\)',d,re.S)
+d=d[:m.start(2)]+str(newv)+d[m.end(2):]
+if "abstract fun deletedInvoices()" not in d:
+    d=d.replace("abstract class StoreDb : RoomDatabase() {","abstract class StoreDb : RoomDatabase() {\n    abstract fun deletedInvoices(): DeletedInvoiceDao",1)
+mn=f"MIGRATION_{oldv}_{newv}"
+if mn not in d:
+    mig=f'''        private val {mn} = object : Migration({oldv}, {newv}) {{
+            override fun migrate(db: SupportSQLiteDatabase) {{
+                db.execSQL("CREATE TABLE IF NOT EXISTS `deleted_invoice_balances` (`invoiceId` INTEGER NOT NULL, `customerId` INTEGER NOT NULL, `total` INTEGER NOT NULL, `profit` INTEGER NOT NULL, `soldAt` INTEGER NOT NULL, PRIMARY KEY(`invoiceId`))")
+            }}
+        }}
+'''
+    d=d.replace("        @Volatile private var INSTANCE: StoreDb? = null",mig+"\n        @Volatile private var INSTANCE: StoreDb? = null",1)
+chain=re.search(r'\.addMigrations\(([^)]*)\)',d)
+if not chain: raise SystemExit("Room migration chain missing")
+if mn not in chain.group(1):
+    args=chain.group(1).strip()
+    d=d[:chain.start(1)]+args+", "+mn+d[chain.end(1):]
+if "suspend fun deleteInvoice(invoiceId: Long)" not in d:
+    d=d.replace('    @Query("DELETE FROM sales") suspend fun deleteAll()','    @Query("DELETE FROM sales") suspend fun deleteAll()\n    @Query("DELETE FROM sales WHERE invoiceId = :invoiceId") suspend fun deleteInvoice(invoiceId: Long)',1)
+dbp.write_text(d)
+
+if "var deleteInvoiceCandidate" not in s:
+    s=s.replace('            var showHistory by remember { mutableStateOf(false) }','            var showHistory by remember { mutableStateOf(false) }\n            var deleteInvoiceCandidate by remember { mutableStateOf<List<Sale>?>(null) }',1)
+if "val deletedInvoices by db.deletedInvoices()" not in s:
+    anchor='            val allPayments by db.customerPayments().observeAll().collectAsState(initial = emptyList())'
+    if anchor not in s: raise SystemExit("Payment observation anchor missing")
+    s=s.replace(anchor,anchor+'\n            val deletedInvoices by db.deletedInvoices().observeAll().collectAsState(initial = emptyList())',1)
+old='val customerDebt = customerInvoices.sumOf { group -> (group.sumOf { it.total } - allPayments.filter { it.invoiceId == (if (group.first().invoiceId == 0L) group.first().id else group.first().invoiceId) }.sumOf { it.amount }).coerceAtLeast(0) }'
+if old in s:
+    s=s.replace(old,old+' + deletedInvoices.filter { it.customerId == customer.id }.sumOf { item -> (item.total - allPayments.filter { it.invoiceId == item.invoiceId }.sumOf { it.amount }).coerceAtLeast(0) }',1)
+elif "deletedInvoices.filter { it.customerId == customer.id }" not in s:
+    raise SystemExit("Customer debt calculation missing")
+pdf='TextButton(onClick = {\n                                                      invoiceToExport = invoiceLines\n                                                      invoiceCreator.launch("factor-$invoiceId.pdf")\n                                                  }) { Text("ذخیره PDF", color = Gold) }'
+if pdf in s:
+    s=s.replace(pdf,pdf+'\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }',1)
+elif 'Text("حذف دائمی", color = Color.Red)' not in s:
+    raise SystemExit("Invoice PDF action anchor missing")
+if "if (deleteInvoiceCandidate != null)" not in s:
+    dialog="""                if (deleteInvoiceCandidate != null) {
+                    val selectedInvoice = deleteInvoiceCandidate!!
+                    val first = selectedInvoice.first()
+                    val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
+                    AlertDialog(
+                        onDismissRequest = { deleteInvoiceCandidate = null },
+                        title = { Text("حذف دائمی فاکتور") },
+                        text = { Text("این فاکتور برای همیشه از تاریخچه حذف می‌شود. موجودی کالا، قیمت‌ها، بدهی مشتری و پرداخت‌های قبلی تغییر نمی‌کنند. ادامه می‌دهید؟") },
+                        confirmButton = { TextButton(onClick = {
+                            lifecycleScope.launch {
+                                db.withTransaction {
+                                    if (first.customerId != null) db.deletedInvoices().insert(DeletedInvoice(invoiceId, first.customerId!!, selectedInvoice.sumOf { it.total }, selectedInvoice.sumOf { it.profit }, first.soldAt))
+                                    db.sales().deleteInvoice(invoiceId)
+                                }
+                                deleteInvoiceCandidate = null
+                            }
+                        }) { Text("حذف برای همیشه", color = Color.Red) } },
+                        dismissButton = { TextButton(onClick = { deleteInvoiceCandidate = null }) { Text("انصراف", color = Gold) } }
+                    )
+                }
+"""
+    anchor='                if (showHistory) {'
+    if anchor not in s: raise SystemExit("History dialog anchor missing")
+    s=s.replace(anchor,dialog+anchor,1)
+mp.write_text(s)
+checks={
+"Room ledger entity":"data class DeletedInvoice" in d,
+"versioned Room migration":mn in d,
+"invoice-scoped delete":"DELETE FROM sales WHERE invoiceId = :invoiceId" in d,
+"history delete action":'Text("حذف دائمی", color = Color.Red)' in s,
+"confirmation dialog":"حذف برای همیشه" in s,
+"customer debt preserved":"deletedInvoices.filter { it.customerId == customer.id }" in s,
+"transactional deletion":"db.withTransaction" in s and "db.sales().deleteInvoice(invoiceId)" in s
+}
+for k,v in checks.items(): print(("PASS" if v else "FAIL")+": "+k)
+if not all(checks.values()): raise SystemExit("Permanent invoice delete verification failed")
+print("Permanent invoice deletion patch applied.")
