@@ -1338,6 +1338,14 @@ jobs:
         run: python3 scripts/fix_customer_credit.py
       - name: Add permanent invoice deletion without changing stock or customer balances
         run: python3 scripts/add_permanent_invoice_delete.py
+      - name: Upload post-credit source for customer feature inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: kalaplus-post-credit-source
+          path: |
+            extracted/modiryar/app/src/main/java/com/mostafaei/modiryar/MainActivity.kt
+            extracted/modiryar/app/src/main/java/com/mostafaei/modiryar/data/StoreDb.kt
+          if-no-files-found: error
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
         run: |
