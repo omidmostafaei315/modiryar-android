@@ -48,6 +48,13 @@ if "suspend fun deleteInvoice(invoiceId: Long)" not in d:
     d=d.replace('    @Query("DELETE FROM sales") suspend fun deleteAll()','    @Query("DELETE FROM sales") suspend fun deleteAll()\n    @Query("DELETE FROM sales WHERE invoiceId = :invoiceId OR (invoiceId = 0 AND id = :invoiceId)") suspend fun deleteInvoice(invoiceId: Long)',1)
 dbp.write_text(d)
 
+# MainActivity lives in the parent package; import the Room entity explicitly.
+deleted_import = "import com.mostafaei.modiryar.data.DeletedInvoice"
+if deleted_import not in s:
+    package_line = "package com.mostafaei.modiryar"
+    if package_line not in s: raise SystemExit("MainActivity package declaration missing")
+    s = s.replace(package_line, package_line + "\n\n" + deleted_import, 1)
+
 if "var deleteInvoiceCandidate" not in s:
     s=s.replace('            var showHistory by remember { mutableStateOf(false) }','            var showHistory by remember { mutableStateOf(false) }\n            var deleteInvoiceCandidate by remember { mutableStateOf<List<Sale>?>(null) }',1)
 if "val deletedInvoices by db.deletedInvoices()" not in s:
