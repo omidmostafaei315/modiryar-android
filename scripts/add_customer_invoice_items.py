@@ -58,7 +58,7 @@ replace('''                Text("نوع پرداخت", color = Gold, fontWeight 
                     }
                     if (customers.isEmpty()) Text("ابتدا از بخش حساب مشتریان، مشتری ثبت کنید.", color = Color.Red, fontSize = 12.sp)
                 }''','lock payment type')
-checks={'customer sale entry':'saleForCustomerId = customer.id' in s,'locked customer':'fixedCustomerId: Long? = null' in s and 'mutableStateOf(fixedCustomerId)' in s,'invoice item details':'مشاهده کالاهای فاکتور' in s and 'group.forEach { item ->' in s,'credit invoice':'customerId=selectedCustomerId' in s,'stock transaction':'dao.sell(p.id,line.quantity)' in s}
+checks={'customer sale entry':'saleForCustomerId = customer.id' in s,'locked customer':'fixedCustomerId: Long? = null' in s and 'mutableStateOf<Long?>(fixedCustomerId)' in s,'invoice item details':'مشاهده کالاهای فاکتور' in s and 'group.forEach { item ->' in s,'credit invoice':'customerId=selectedCustomerId' in s,'stock transaction':'dao.sell(p.id,line.quantity)' in s}
 for k,v in checks.items(): print(('PASS' if v else 'FAIL')+': '+k)
 if not all(checks.values()): raise SystemExit('Feature verification failed')
 p.write_text(s)
