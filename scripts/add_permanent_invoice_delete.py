@@ -145,7 +145,8 @@ checks={
 "Room ledger entity":"data class DeletedInvoice" in d,
 "versioned Room migration":mn in d,
 "invoice-scoped delete":"DELETE FROM sales WHERE invoiceId = :invoiceId" in d,
-"history delete action":'Text("حذف دائمی", color = Color.Red)' in s,
+"history delete action":'Text("حذف", color = Color.Red)' in s,
+    "delete action inside expanded details": "if (expanded)" in s and s.find("TextButton(onClick = { deleteInvoiceCandidate = invoiceLines })") > s.find("if (expanded)"),
 "confirmation dialog":"حذف برای همیشه" in s,
 "customer debt preserved":"deletedInvoices.filter { it.customerId == customer.id }" in s,
 "transactional deletion":"db.withTransaction" in s and "db.sales().deleteInvoice(invoiceId)" in s
