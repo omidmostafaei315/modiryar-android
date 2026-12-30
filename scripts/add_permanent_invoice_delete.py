@@ -59,9 +59,10 @@ if old in s:
     s=s.replace(old,old+' + deletedInvoices.filter { it.customerId == customer.id }.sumOf { item -> (item.total - allPayments.filter { it.invoiceId == item.invoiceId }.sumOf { it.amount }).coerceAtLeast(0) }',1)
 elif "deletedInvoices.filter { it.customerId == customer.id }" not in s:
     raise SystemExit("Customer debt calculation missing")
-pdf='TextButton(onClick = {\n                                                      invoiceToExport = invoiceLines\n                                                      invoiceCreator.launch("factor-$invoiceId.pdf")\n                                                  }) { Text("ذخیره PDF", color = Gold) }'
-if pdf in s:
-    s=s.replace(pdf,pdf+'\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }',1)
+# Match the PDF action by its stable visible label; indentation varies across generated source revisions.
+pdf_line = '}) { Text("ذخیره PDF", color = Gold) }'
+if pdf_line in s:
+    s = s.replace(pdf_line, pdf_line + '\\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }', 1)
 elif 'Text("حذف دائمی", color = Color.Red)' not in s:
     raise SystemExit("Invoice PDF action anchor missing")
 if "if (deleteInvoiceCandidate != null)" not in s:
