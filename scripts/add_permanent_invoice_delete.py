@@ -62,7 +62,7 @@ elif "deletedInvoices.filter { it.customerId == customer.id }" not in s:
 # Match the PDF action by its stable visible label; indentation varies across generated source revisions.
 pdf_line = '}) { Text("ذخیره PDF", color = Gold) }'
 if pdf_line in s:
-    s = s.replace(pdf_line, pdf_line + '\\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }', 1)
+    s = s.replace(pdf_line, pdf_line + '\n                                                  TextButton(onClick = { deleteInvoiceCandidate = invoiceLines }) { Text("حذف دائمی", color = Color.Red) }', 1)
 elif 'Text("حذف دائمی", color = Color.Red)' not in s:
     raise SystemExit("Invoice PDF action anchor missing")
 if "if (deleteInvoiceCandidate != null)" not in s:
