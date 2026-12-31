@@ -56,7 +56,7 @@ checks = {
     'stock decrement remains in the transaction':
         'db.withTransaction {' in s and 'dao.sell(p.id,line.quantity)==0' in s,
     'invoice history has a visible separator between groups':
-        'itemsIndexed(invoiceGroups' in s and 'if (index > 0)' in s and 'Divider(color = Color(0xFF777777), thickness = 1.dp' in s,
+        'items(invoiceGroups.size, key = { index -> invoiceGroups[index].first().id })' in s and 'if (index > 0)' in s and 'Divider(color = Color(0xFF777777), thickness = 1.dp' in s,
 }
 for label, ok in checks.items():
     print(('PASS' if ok else 'FAIL') + ': ' + label)
