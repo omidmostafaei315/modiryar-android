@@ -25,15 +25,21 @@ s = s.replace(old, new, 1)
 
 
 # Add a clear horizontal separator between invoice cards in sales history.
-history_anchor = '''                                      var expanded by remember(invoiceId) { mutableStateOf(false) }
-                                      Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
-history_replacement = '''                                      var expanded by remember(invoiceId) { mutableStateOf(false) }
-                                      if (invoiceLines != invoiceGroups.first()) {
-                                          Divider(color = Color(0xFF777777), thickness = 1.dp, modifier = Modifier.padding(vertical = 5.dp))
-                                      }
-                                      Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
+history_anchor = '''                                      items(invoiceGroups, key = { group -> group.first().id }) { invoiceLines ->
+                                          val first = invoiceLines.first()
+                                          val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
+                                          var expanded by remember(invoiceId) { mutableStateOf(false) }
+                                          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
+history_replacement = '''                                      itemsIndexed(invoiceGroups, key = { _, group -> group.first().id }) { index, invoiceLines ->
+                                          val first = invoiceLines.first()
+                                          val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
+                                          var expanded by remember(invoiceId) { mutableStateOf(false) }
+                                          if (index > 0) {
+                                              Divider(color = Color(0xFF777777), thickness = 1.dp, modifier = Modifier.padding(vertical = 5.dp))
+                                          }
+                                          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
 if history_anchor not in s:
-    raise SystemExit('Sales invoice history card anchor not found')
+    raise SystemExit('Sales invoice history list anchor not found')
 s = s.replace(history_anchor, history_replacement, 1)
 
 checks = {
@@ -50,7 +56,7 @@ checks = {
     'stock decrement remains in the transaction':
         'db.withTransaction {' in s and 'dao.sell(p.id,line.quantity)==0' in s,
     'invoice history has a visible separator between groups':
-        'if (invoiceLines != invoiceGroups.first())' in s and 'Divider(color = Color(0xFF777777), thickness = 1.dp' in s,
+        'itemsIndexed(invoiceGroups' in s and 'if (index > 0)' in s and 'Divider(color = Color(0xFF777777), thickness = 1.dp' in s,
 }
 for label, ok in checks.items():
     print(('PASS' if ok else 'FAIL') + ': ' + label)
