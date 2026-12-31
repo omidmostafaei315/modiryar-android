@@ -22,7 +22,7 @@ if "گزارش فروش روزهای گذشته" not in s:
     s = s.replace(anchor, button + anchor, 1)
 
 if "انتخاب تاریخ شمسی" not in s:
-    anchor = "                if (showScanner) {"
+    anchor = "                if (showHistory) {"
     dialog = """                if (showDailyReport) {
                     val context = LocalContext.current
                     val parts = reportDateText.split("/")
@@ -74,7 +74,7 @@ if "انتخاب تاریخ شمسی" not in s:
                 }
 """
     if anchor not in s:
-        raise SystemExit("Daily report dialog insertion point missing")
+        raise SystemExit("Daily report dialog insertion point missing: expected showHistory block")
     s = s.replace(anchor, dialog + anchor, 1)
 
 p.write_text(s)
