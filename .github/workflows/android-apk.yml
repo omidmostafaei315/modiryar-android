@@ -1362,8 +1362,8 @@ jobs:
           import re
           gradle = Path('app/build.gradle.kts')
           g = gradle.read_text()
-          g, c1 = re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 82', g, count=1)
-          g, c2 = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.82"', g, count=1)
+          g, c1 = re.subn(r'versionCode\s*=\s*\d+', 'versionCode = 83', g, count=1)
+          g, c2 = re.subn(r'versionName\s*=\s*"[^"]+"', 'versionName = "0.83"', g, count=1)
           if c1 != 1 or c2 != 1:
               raise SystemExit(f'Could not set unique app version (versionCode={c1}, versionName={c2})')
           gradle.write_text(g)
@@ -1385,7 +1385,7 @@ jobs:
               raise SystemExit('Final UI source verification failed; APK must not be built.')
           Path('../kalaplus-final-source').mkdir(exist_ok=True)
           Path('../kalaplus-final-source/MainActivity.kt').write_text(src)
-          print('Verified build identity: versionCode 82, versionName 0.82')
+          print('Verified build identity: versionCode 83, versionName 0.83')
           PY
       - name: Upload final source verification
         uses: actions/upload-artifact@v4
