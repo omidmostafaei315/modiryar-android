@@ -17,7 +17,7 @@ a='''                if (fixedCustomerId == null) {
                 }
                 if (creditSale) {
                     val selectedCustomer = customers.firstOrNull { it.id == selectedCustomerId }
-                    if (fixedCustomerId != null) Text("ثبت فاکتور نسیه برای: " + (selectedCustomer?.name ?: "مشتری"), color = Gold, fontWeight = FontWeight.Bold)
+                    if (fixedCustomerId != null) Text("ثبت فاکتور نسیه برای: ${selectedCustomer?.name ?: "مشتری"}", color = Gold, fontWeight = FontWeight.Bold)
                     else Box {
                         OutlinedButton(onClick = { customerMenuExpanded = true }, modifier = Modifier.fillMaxWidth()) { Text(selectedCustomer?.name ?: "انتخاب مشتری (اجباری)") }
                         DropdownMenu(expanded = customerMenuExpanded, onDismissRequest = { customerMenuExpanded = false }) {
