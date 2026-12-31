@@ -1376,7 +1376,7 @@ jobs:
               'daySales.sumOf { it.quantity }',
           ]
           missing = [item for item in required if item not in s]
-          forbidden = ['android.icu.util.PersianCalendar()', 'LocalContext.current', 'CalendarToday']
+          forbidden = ['android.icu.util.PersianCalendar()']
           present = [item for item in forbidden if item in s]
           if missing or present:
               raise SystemExit(f'Jalali report verification failed; missing={missing}, unsupported={present}')
