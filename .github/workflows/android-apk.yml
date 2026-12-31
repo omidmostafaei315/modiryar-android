@@ -1354,6 +1354,8 @@ jobs:
         run: python3 scripts/add_customer_invoice_items.py
       - name: Keep one continuing credit invoice per customer
         run: python3 scripts/append_customer_invoice.py
+      - name: Simplify multi-item sales and add registered product picker
+        run: python3 scripts/update_multi_item_sales.py
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
         run: |
