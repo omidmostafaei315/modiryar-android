@@ -269,7 +269,7 @@ jobs:
               s = s.replace(old, new, 1)
           replace_once(
               '            var showHistory by remember { mutableStateOf(false) }',
-              '            var showHistory by remember { mutableStateOf(false) }\n            var showDailyReport by remember { mutableStateOf(false) }\n            var reportDateText by remember { mutableStateOf(android.icu.util.PersianCalendar().let { pc -> "%04d/%02d/%02d".format(Locale.ROOT, pc.get(android.icu.util.Calendar.YEAR), pc.get(android.icu.util.Calendar.MONTH) + 1, pc.get(android.icu.util.Calendar.DAY_OF_MONTH)) }) }',
+              '            var showHistory by remember { mutableStateOf(false) }\n            var showDailyReport by remember { mutableStateOf(false) }\n            var reportDateText by remember { mutableStateOf(SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).format(Date())) }',
               'report dialog state')
           replace_once(
               '                        Button(onClick = { showSale = true }',
@@ -288,63 +288,38 @@ jobs:
               'daily report button')
           report_dialog = '''
                 if (showDailyReport) {
-                    val context = LocalContext.current
-                    val jalaliParts = reportDateText.split("/")
-                    val jy = jalaliParts.getOrNull(0)?.toIntOrNull() ?: 1400
-                    val jm = (jalaliParts.getOrNull(1)?.toIntOrNull() ?: 1) - 1
-                    val jd = jalaliParts.getOrNull(2)?.toIntOrNull() ?: 1
-                    val jalaliCalendar = remember(reportDateText) {
-                        runCatching {
-                            android.icu.util.PersianCalendar().apply {
-                                isLenient = false
-                                clear()
-                                set(android.icu.util.Calendar.YEAR, jy)
-                                set(android.icu.util.Calendar.MONTH, jm)
-                                set(android.icu.util.Calendar.DAY_OF_MONTH, jd)
-                            }.also { it.timeInMillis }
-                        }.getOrNull()
-                    }
                     AlertDialog(
                         onDismissRequest = { showDailyReport = false },
                         title = { Text("گزارش فروش روزانه") },
                         text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val faConfig = android.content.res.Configuration(context.resources.configuration).apply {
-                                            setLocale(Locale("fa", "IR"))
-                                        }
-                                        val faContext = context.createConfigurationContext(faConfig)
-                                        val initial = jalaliCalendar ?: android.icu.util.PersianCalendar()
-                                        android.app.DatePickerDialog(
-                                            faContext,
-                                            { _, year, month, day ->
-                                                reportDateText = "%04d/%02d/%02d".format(Locale.ROOT, year, month + 1, day)
-                                            },
-                                            initial.get(android.icu.util.Calendar.YEAR),
-                                            initial.get(android.icu.util.Calendar.MONTH),
-                                            initial.get(android.icu.util.Calendar.DAY_OF_MONTH)
-                                        ).show()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Default.CalendarToday, null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("انتخاب تاریخ شمسی: $reportDateText")
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = reportDateText,
+                                    onValueChange = { reportDateText = it },
+                                    label = { Text("تاریخ میلادی (سال/ماه/روز)") },
+                                    placeholder = { Text("2026/12/24") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )
+                                val selectedDate = remember(reportDateText) {
+                                    runCatching { SimpleDateFormat("yyyy/MM/dd", Locale.getDefault()).apply { isLenient = false }.parse(reportDateText) }.getOrNull()
                                 }
-                                if (jalaliCalendar == null) {
-                                    Text("تاریخ انتخاب‌شده معتبر نیست.", color = Color.Red)
-                                } else {
-                                    val dayStart = jalaliCalendar.timeInMillis
-                                    val dayEnd = android.icu.util.PersianCalendar().apply {
-                                        timeInMillis = dayStart
-                                        add(android.icu.util.Calendar.DATE, 1)
+                                val dayStart = selectedDate?.let {
+                                    Calendar.getInstance().apply {
+                                        time = it
+                                        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
                                     }.timeInMillis
+                                }
+                                val dayEnd = dayStart?.let {
+                                    Calendar.getInstance().apply { timeInMillis = it; add(Calendar.DAY_OF_MONTH, 1) }.timeInMillis
+                                }
+                                if (dayStart == null || dayEnd == null) {
+                                    Text("تاریخ واردشده معتبر نیست.", color = Color.Red)
+                                } else {
                                     val daySales = allSales.filter { it.soldAt >= dayStart && it.soldAt < dayEnd }
-                                    Text("مجموع فروش این روز", color = Color.LightGray)
-                                    Text(money(daySales.sumOf { it.total }), color = Gold, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                                    Text("تعداد کالاهای فروخته‌شده: ${daySales.sumOf { it.quantity }}", color = Color.White)
-                                    Text("تعداد تراکنش‌ها: ${daySales.size}", color = Color.White)
+                                    Text("فروش روز: ${money(daySales.sumOf { it.total })}", color = Color.White)
+                                    Text("سود ناخالص روز: ${money(daySales.sumOf { it.profit })}", color = Gold, fontWeight = FontWeight.Bold)
+                                    Text("تعداد ثبت فروش: ${daySales.size}", color = Color.White)
                                 }
                             }
                         },
@@ -1422,7 +1397,7 @@ jobs:
               raise SystemExit('Final UI source verification failed; APK must not be built.')
           Path('../kalaplus-final-source').mkdir(exist_ok=True)
           Path('../kalaplus-final-source/MainActivity.kt').write_text(src)
-          print('Verified build identity: versionCode 86, versionName 0.86')
+          print('Verified build identity: versionCode 83, versionName 0.83')
           PY
       - name: Upload final source verification
         uses: actions/upload-artifact@v4
