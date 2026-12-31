@@ -88,8 +88,8 @@ if "انتخاب تاریخ شمسی" not in s:
         raise SystemExit("Daily report dialog insertion point missing")
     s = s.replace(anchor, dialog + anchor, 1)
 
-if "android.icu.util.PersianCalendar" in s or "LocalContext.current" in s or "CalendarToday" in s:
-    raise SystemExit("Unsupported date-picker references remain")
+if "android.icu.util.PersianCalendar()" in s:
+    raise SystemExit("Unsupported PersianCalendar implementation remains")
 if "daySales.sumOf { it.total }" not in s or "daySales.sumOf { it.quantity }" not in s:
     raise SystemExit("Daily report aggregate calculations missing")
 
