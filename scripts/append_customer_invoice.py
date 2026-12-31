@@ -23,23 +23,22 @@ if old not in s:
     raise SystemExit('Could not find the exact invoice creation block; no source was changed')
 s = s.replace(old, new, 1)
 
-
-# Add a clear horizontal separator between invoice cards in sales history.
-history_anchor = '''                                      items(invoiceGroups, key = { group -> group.first().id }) { invoiceLines ->
-                                          val first = invoiceLines.first()
-                                          val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
-                                          var expanded by remember(invoiceId) { mutableStateOf(false) }
-                                          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
-history_replacement = '''                                      itemsIndexed(invoiceGroups, key = { _, group -> group.first().id }) { index, invoiceLines ->
-                                          val first = invoiceLines.first()
-                                          val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
-                                          var expanded by remember(invoiceId) { mutableStateOf(false) }
-                                          if (index > 0) {
-                                              Divider(color = Color(0xFF777777), thickness = 1.dp, modifier = Modifier.padding(vertical = 5.dp))
-                                          }
-                                          Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
+# Match the actual source block without relying on indentation from earlier revisions.
+history_anchor = '''items(invoiceGroups, key = { group -> group.first().id }) { invoiceLines ->
+                            val first = invoiceLines.first()
+                            val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
+                            var expanded by remember(invoiceId) { mutableStateOf(false) }
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
+history_replacement = '''itemsIndexed(invoiceGroups, key = { _, group -> group.first().id }) { index, invoiceLines ->
+                            val first = invoiceLines.first()
+                            val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
+                            var expanded by remember(invoiceId) { mutableStateOf(false) }
+                            if (index > 0) {
+                                Divider(color = Color(0xFF777777), thickness = 1.dp, modifier = Modifier.padding(vertical = 5.dp))
+                            }
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
 if history_anchor not in s:
-    raise SystemExit('Sales invoice history list anchor not found')
+    raise SystemExit('Sales invoice history list anchor not found (exact source block checked)')
 s = s.replace(history_anchor, history_replacement, 1)
 
 checks = {
