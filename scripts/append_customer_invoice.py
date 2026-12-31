@@ -29,7 +29,8 @@ history_anchor = '''items(invoiceGroups, key = { group -> group.first().id }) { 
                             val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
                             var expanded by remember(invoiceId) { mutableStateOf(false) }
                             Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF292929))) {'''
-history_replacement = '''itemsIndexed(invoiceGroups, key = { _, group -> group.first().id }) { index, invoiceLines ->
+history_replacement = '''items(invoiceGroups.size, key = { index -> invoiceGroups[index].first().id }) { index ->
+                            val invoiceLines = invoiceGroups[index]
                             val first = invoiceLines.first()
                             val invoiceId = if (first.invoiceId == 0L) first.id else first.invoiceId
                             var expanded by remember(invoiceId) { mutableStateOf(false) }
