@@ -1393,7 +1393,7 @@ jobs:
           if 'var showDailyReport by remember' not in s:
               anchor = '            var showHistory by remember { mutableStateOf(false) }'
               if anchor not in s: raise SystemExit('Daily report state insertion point missing')
-              s = s.replace(anchor, anchor + '\\n            var showDailyReport by remember { mutableStateOf(false) }\\n            var reportDateText by remember { mutableStateOf(android.icu.util.PersianCalendar().let { pc -> "%04d/%02d/%02d".format(Locale.ROOT, pc.get(android.icu.util.Calendar.YEAR), pc.get(android.icu.util.Calendar.MONTH) + 1, pc.get(android.icu.util.Calendar.DAY_OF_MONTH)) }) }', 1)
+              s = s.replace(anchor, anchor + '\n            var showDailyReport by remember { mutableStateOf(false) }\n            var reportDateText by remember { mutableStateOf(android.icu.util.PersianCalendar().let { pc -> "%04d/%02d/%02d".format(Locale.ROOT, pc.get(android.icu.util.Calendar.YEAR), pc.get(android.icu.util.Calendar.MONTH) + 1, pc.get(android.icu.util.Calendar.DAY_OF_MONTH)) }) }', 1)
           if 'گزارش فروش روزهای گذشته' not in s:
               anchor = '                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {'
               button = '''                        OutlinedButton(onClick = { showDailyReport = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
