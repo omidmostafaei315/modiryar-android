@@ -1361,6 +1361,46 @@ jobs:
       - name: Reapply Jalali daily sales report after all UI transformations
         working-directory: extracted/modiryar
         run: python3 ../../scripts/reapply_jalali_daily_report.py
+      - name: Correct Jalali calendar implementation for Android ICU
+        working-directory: extracted/modiryar
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('app/src/main/java/com/mostafaei/modiryar/MainActivity.kt')
+          s = p.read_text()
+          s = s.replace('                    val context = LocalContext.current\n', '', 1)
+          s = s.replace('android.icu.util.PersianCalendar()', 'android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian"))')
+          old = '''                                OutlinedButton(onClick = {
+                                    val config = android.content.res.Configuration(context.resources.configuration).apply { setLocale(Locale("fa", "IR")) }
+                                    val pickerContext = context.createConfigurationContext(config)
+                                    val initial = selectedDay ?: android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian"))
+                                    android.app.DatePickerDialog(pickerContext, { _, year, month, day ->
+                                        reportDateText = "%04d/%02d/%02d".format(Locale.ROOT, year, month + 1, day)
+                                    }, initial.get(android.icu.util.Calendar.YEAR), initial.get(android.icu.util.Calendar.MONTH), initial.get(android.icu.util.Calendar.DAY_OF_MONTH)).show()
+                                }, modifier = Modifier.fillMaxWidth()) {
+                                    Icon(Icons.Default.CalendarToday, null)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("انتخاب تاریخ شمسی: $reportDateText")
+                                }'''
+          new = '''                                OutlinedTextField(
+                                    value = reportDateText,
+                                    onValueChange = { reportDateText = it.filter { ch -> ch.isDigit() || ch == '/' }.take(10) },
+                                    label = { Text("تاریخ شمسی (سال/ماه/روز)") },
+                                    placeholder = { Text("1405/01/01") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                )'''
+          if old not in s:
+              raise SystemExit('Jalali picker block to replace was not found')
+          s = s.replace(old, new, 1)
+          s = s.replace('android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian")).apply { timeInMillis = start; add(android.icu.util.Calendar.DATE, 1) }.timeInMillis',
+                        'android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian")).apply { timeInMillis = start; add(android.icu.util.Calendar.DATE, 1) }.timeInMillis', 1)
+          if 'LocalContext.current' in s or 'PersianCalendar' in s or 'CalendarToday' in s:
+              raise SystemExit('Unsupported calendar references remain after correction')
+          p.write_text(s)
+          print('Jalali date input and ICU calendar conversion corrected.')
+          PY
       - name: Set unique build version and verify final sales UI
         working-directory: extracted/modiryar
         run: |
