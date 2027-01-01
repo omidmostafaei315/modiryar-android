@@ -2,81 +2,92 @@ from pathlib import Path
 
 p = Path("app/src/main/java/com/mostafaei/modiryar/MainActivity.kt")
 s = p.read_text()
-calendar = 'android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian"))'
 
-if "var showDailyReport by remember" not in s:
-    anchor = "            var showHistory by remember { mutableStateOf(false) }"
-    if anchor not in s:
+state_anchor = "            var showHistory by remember { mutableStateOf(false) }"
+if "var reportYear by remember" not in s:
+    if state_anchor not in s:
         raise SystemExit("Daily report state insertion point missing")
     state = """
             var showDailyReport by remember { mutableStateOf(false) }
-            var reportDateText by remember { mutableStateOf(android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian")).let { pc -> "%04d/%02d/%02d".format(Locale.ROOT, pc.get(android.icu.util.Calendar.YEAR), pc.get(android.icu.util.Calendar.MONTH) + 1, pc.get(android.icu.util.Calendar.DAY_OF_MONTH)) }) }"""
-    s = s.replace(anchor, anchor + state, 1)
+            val todayForReport = Calendar.getInstance()
+            var reportYear by remember { mutableStateOf(todayForReport.get(Calendar.YEAR).toString()) }
+            var reportMonth by remember { mutableStateOf("%02d".format(Locale.ROOT, todayForReport.get(Calendar.MONTH) + 1)) }
+            var reportDay by remember { mutableStateOf("%02d".format(Locale.ROOT, todayForReport.get(Calendar.DAY_OF_MONTH))) }"""
+    s = s.replace(state_anchor, state_anchor + state, 1)
 
-if "گزارش فروش روزهای گذشته" not in s:
-    anchor = "                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {"
-    button = """                        OutlinedButton(onClick = { showDailyReport = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
+button = """                        OutlinedButton(onClick = { showDailyReport = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
                             Icon(Icons.Default.History, null); Spacer(Modifier.width(8.dp)); Text("گزارش فروش روزهای گذشته")
                         }
 """
+if "گزارش فروش روزهای گذشته" not in s:
+    anchor = """                        OutlinedButton(onClick = { showHistory = true }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)) {
+                            Icon(Icons.Default.History, null); Spacer(Modifier.width(8.dp)); Text("سوابق فروش و فاکتورها")
+                        }
+"""
     if anchor not in s:
-        raise SystemExit("Daily report button insertion point missing")
-    s = s.replace(anchor, button + anchor, 1)
+        raise SystemExit("Home history button anchor missing")
+    s = s.replace(anchor, anchor + button, 1)
 
-if "انتخاب تاریخ شمسی" not in s:
-    anchor = "                if (showHistory) {"
-    dialog = """                if (showDailyReport) {
-                    val parts = reportDateText.split("/")
-                    val jy = parts.getOrNull(0)?.toIntOrNull() ?: 1400
-                    val jm = (parts.getOrNull(1)?.toIntOrNull() ?: 1) - 1
-                    val jd = parts.getOrNull(2)?.toIntOrNull() ?: 1
-                    val selectedDay = remember(reportDateText) {
-                        runCatching {
-                            require(parts.size == 3 && parts.all { it.isNotBlank() })
-                            android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian")).apply {
-                                isLenient = false
-                                clear()
-                                set(android.icu.util.Calendar.YEAR, jy)
-                                set(android.icu.util.Calendar.MONTH, jm)
-                                set(android.icu.util.Calendar.DAY_OF_MONTH, jd)
-                                set(android.icu.util.Calendar.HOUR_OF_DAY, 0)
-                                set(android.icu.util.Calendar.MINUTE, 0)
-                                set(android.icu.util.Calendar.SECOND, 0)
-                                set(android.icu.util.Calendar.MILLISECOND, 0)
-                            }.also { it.timeInMillis }
-                        }.getOrNull()
-                    }
+start = s.find("                if (showDailyReport) {")
+if start >= 0:
+    end = s.find("                if (showHistory) {", start)
+    if end < 0:
+        raise SystemExit("Daily report dialog end anchor missing")
+    s = s[:start] + s[end:]
+
+dialog = """                if (showDailyReport) {
+                    val selectedDay = runCatching {
+                        java.time.LocalDate.of(reportYear.toInt(), reportMonth.toInt(), reportDay.toInt())
+                    }.getOrNull()
                     AlertDialog(
                         onDismissRequest = { showDailyReport = false },
                         title = { Text("گزارش فروش روزانه") },
                         text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OutlinedTextField(
-                                    value = reportDateText,
-                                    onValueChange = { input ->
-                                        reportDateText = input.map { ch -> when (ch) {
-                                            '۰' -> '0'; '۱' -> '1'; '۲' -> '2'; '۳' -> '3'; '۴' -> '4'
-                                            '۵' -> '5'; '۶' -> '6'; '۷' -> '7'; '۸' -> '8'; '۹' -> '9'
-                                            '٠' -> '0'; '١' -> '1'; '٢' -> '2'; '٣' -> '3'; '٤' -> '4'
-                                            '٥' -> '5'; '٦' -> '6'; '٧' -> '7'; '٨' -> '8'; '٩' -> '9'
-                                            else -> ch
-                                        } }.filter { ch -> ch.isDigit() || ch == '/' }.take(10).joinToString("")
-                                    },
-                                    label = { Text("تاریخ شمسی (سال/ماه/روز)") },
-                                    placeholder = { Text("1405/01/01") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-                                )
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("تاریخ میلادی را وارد کنید (سال / ماه / روز)", color = Color.LightGray)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    OutlinedTextField(
+                                        value = reportYear,
+                                        onValueChange = { reportYear = it.filter(Char::isDigit).take(4) },
+                                        label = { Text("سال") },
+                                        placeholder = { Text("2027") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1.5f),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                    OutlinedTextField(
+                                        value = reportMonth,
+                                        onValueChange = { reportMonth = it.filter(Char::isDigit).take(2) },
+                                        label = { Text("ماه") },
+                                        placeholder = { Text("01") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                    OutlinedTextField(
+                                        value = reportDay,
+                                        onValueChange = { reportDay = it.filter(Char::isDigit).take(2) },
+                                        label = { Text("روز") },
+                                        placeholder = { Text("01") },
+                                        singleLine = true,
+                                        modifier = Modifier.weight(1f),
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                                    )
+                                }
                                 if (selectedDay == null) {
-                                    Text("تاریخ واردشده معتبر نیست؛ نمونه: 1405/01/01", color = Color.Red)
+                                    Text("تاریخ معتبر نیست. سال، ماه و روز را بررسی کنید.", color = Color.Red)
                                 } else {
-                                    val start = selectedDay.timeInMillis
-                                    val end = android.icu.util.Calendar.getInstance(android.icu.util.ULocale("fa_IR@calendar=persian")).apply { timeInMillis = start; add(android.icu.util.Calendar.DATE, 1) }.timeInMillis
+                                    val zone = java.time.ZoneId.systemDefault()
+                                    val start = selectedDay.atStartOfDay(zone).toInstant().toEpochMilli()
+                                    val end = selectedDay.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                                     val daySales = allSales.filter { it.soldAt >= start && it.soldAt < end }
-                                    Text("مجموع فروش این روز", color = Color.LightGray)
-                                    Text(money(daySales.sumOf { it.total }), color = Gold, fontWeight = FontWeight.Bold, fontSize = 24.sp)
-                                    Text("تعداد کالاهای فروخته‌شده: \${daySales.sumOf { it.quantity }}", color = Color.White)
+                                    if (daySales.isEmpty()) {
+                                        Text("برای این تاریخ فروشی ثبت نشده است.", color = Color.LightGray)
+                                    } else {
+                                        Text("مجموع مبلغ فروش", color = Color.LightGray)
+                                        Text(money(daySales.sumOf { it.total }), color = Gold, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                                        Text("تعداد کالاهای فروخته‌شده: ${daySales.sumOf { it.quantity }}", color = Color.White)
+                                    }
                                 }
                             }
                         },
@@ -84,14 +95,14 @@ if "انتخاب تاریخ شمسی" not in s:
                     )
                 }
 """
-    if anchor not in s:
-        raise SystemExit("Daily report dialog insertion point missing")
-    s = s.replace(anchor, dialog + anchor, 1)
+history_anchor = "                if (showHistory) {"
+if history_anchor not in s:
+    raise SystemExit("Daily report dialog insertion point missing")
+s = s.replace(history_anchor, dialog + history_anchor, 1)
 
-if "android.icu.util.PersianCalendar()" in s:
-    raise SystemExit("Unsupported PersianCalendar implementation remains")
-if "daySales.sumOf { it.total }" not in s or "daySales.sumOf { it.quantity }" not in s:
-    raise SystemExit("Daily report aggregate calculations missing")
-
+if 'تاریخ میلادی را وارد کنید (سال / ماه / روز)' not in s or 'daySales.sumOf { it.total }' not in s or 'daySales.sumOf { it.quantity }' not in s:
+    raise SystemExit("Gregorian daily report verification failed")
+if 'تاریخ شمسی' in s or 'fa_IR@calendar=persian' in s:
+    raise SystemExit("Old Jalali report implementation remains")
 p.write_text(s)
-print("Jalali daily aggregate report applied with Android ICU Persian calendar.")
+print("Gregorian daily sales report applied.")
