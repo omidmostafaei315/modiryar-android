@@ -5,6 +5,7 @@ s = p.read_text()
 
 state_anchor = "            var showHistory by remember { mutableStateOf(false) }"
 if "var reportYear by remember" not in s:
+    s = "\\n".join(line for line in s.splitlines() if "var showDailyReport by remember" not in line and "var reportDateText by remember" not in line)
     if state_anchor not in s:
         raise SystemExit("Daily report state insertion point missing")
     state = """
